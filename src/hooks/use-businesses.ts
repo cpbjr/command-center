@@ -1,7 +1,13 @@
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { queryKeys, businessCacheRoots } from '@/lib/query-keys'
 import type { LifecycleStage } from '@/lib/lifecycle'
+
+// est_monthly_value lives on wpa_businesses but is not in database.types.ts or
+// the businesses view yet, so the two value hooks read the base table through
+// an untyped client and cast the one column they ask for.
+const baseDb = supabase as unknown as SupabaseClient
 
 // Business rows are read under all of these keys (Leads page + Discovery page),
 // so every business mutation must invalidate the full set.
@@ -261,6 +267,57 @@ export function useUpdateBusinessFolderPath() {
     },
     onSuccess: () => {
       invalidateBusinessCaches(queryClient)
+    },
+  })
+}
+
+// The estimated monthly value is kept on the base table, not on the
+// businesses-with-score view, so it is read and written on its own.
+export function useBusinessValue(businessId: string | null) {
+  return useQuery<number | null>({
+    queryKey: queryKeys.businesses.value(businessId),
+    enabled: !!businessId,
+    queryFn: async () => {
+      if (!businessId) return null
+
+      const { data, error } = await baseDb
+        .from('wpa_businesses')
+        .select('est_monthly_value')
+        .eq('id', businessId)
+        .maybeSingle()
+
+      if (error) throw error
+      const row = data as { est_monthly_value: number | null } | null
+      return row?.est_monthly_value ?? null
+    },
+  })
+}
+
+// Saves through the same table update the other business fields use. No new
+// RPC, no new API.
+export function useUpdateBusinessValue() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({
+      id,
+      est_monthly_value,
+    }: {
+      id: string
+      est_monthly_value: number | null
+    }) => {
+      const { error } = await baseDb
+        .from('wpa_businesses')
+        .update({ est_monthly_value })
+        .eq('id', id)
+
+      if (error) throw error
+    },
+    onSuccess: () => {
+      invalidateBusinessCaches(queryClient)
+      // The pipeline value card sums est_monthly_value, so a saved edit has to
+      // refetch it.
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.pipelineValue() })
     },
   })
 }

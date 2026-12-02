@@ -26,8 +26,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { StatusBadge } from './StatusBadge'
 import { ScoreBadge } from './ScoreBadge'
 import { ConvertToClientDialog } from './ConvertToClientDialog'
-import { type Business, useBusinessAudit, useMoveToStage, useMarkDropped, useEndEngagement, useUpdateBusinessNotes, useUpdateBusinessFolderPath, useDeleteBusiness } from '@/hooks/use-businesses'
+import { type Business, useBusinessAudit, useBusinessValue, useMoveToStage, useMarkDropped, useEndEngagement, useUpdateBusinessNotes, useUpdateBusinessFolderPath, useDeleteBusiness } from '@/hooks/use-businesses'
 import { AuditTriggerButton } from './AuditTriggerButton'
+import { EstimatedValueField } from './EstimatedValueField'
 import { ContactList } from '@/components/contacts/ContactList'
 import { EntityTaskList } from '@/components/tasks/EntityTaskList'
 import { ActivityFeed } from '@/components/shared/ActivityFeed'
@@ -98,6 +99,7 @@ function BooleanFlag({ value, label }: { value: boolean | null; label: string })
 
 export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
   const { data: audit } = useBusinessAudit(business?.id ?? null)
+  const { data: estimatedValue } = useBusinessValue(business?.id ?? null)
   const moveToStage = useMoveToStage()
   const markDropped = useMarkDropped()
   const endEngagement = useEndEngagement()
@@ -280,6 +282,13 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                         </Button>
                       )}
                     </div>
+
+                    {/* One optional company field, saved on blur. */}
+                    <EstimatedValueField
+                      key={business.id}
+                      businessId={business.id}
+                      value={estimatedValue ?? null}
+                    />
 
                     {/* Standing notes — persistent context about the business,
                         distinct from the timestamped Activity Log below. Auto-saves on blur. */}

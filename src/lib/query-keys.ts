@@ -16,6 +16,7 @@ export const queryKeys = {
     simpleRoot: ['businesses-simple'] as const,
     simple: (search = '') => ['businesses-simple', search] as const,
     detail: (businessId: string | null) => ['businesses', 'detail', businessId] as const,
+    value: (businessId: string | null) => ['businesses', 'value', businessId] as const,
   },
 
   discovery: {
@@ -88,6 +89,9 @@ export const queryKeys = {
       ['dashboard', 'weekly-outreach', from, to] as const,
     appointments: (from: string, to: string) =>
       ['dashboard', 'appointments', from, to] as const,
+    leadSources: () => ['dashboard', 'lead-sources'] as const,
+    salesCycle: () => ['dashboard', 'sales-cycle'] as const,
+    pipelineValue: () => ['dashboard', 'pipeline-value'] as const,
   },
 
   gbpScores: {

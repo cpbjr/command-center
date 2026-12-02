@@ -98,4 +98,7 @@ export const WIDGET_COMPONENTS: Partial<Record<WidgetKey, ComponentType>> = {
   quiet_leads: lazy(() => import('@/components/dashboard/QuietLeadsWidget')),
   weekly_outreach: lazy(() => import('@/components/dashboard/WeeklyOutreachWidget')),
   appointments: lazy(() => import('@/components/dashboard/AppointmentsWidget')),
+  lead_sources: lazy(() => import('@/components/dashboard/LeadSourcesWidget')),
+  sales_cycle: lazy(() => import('@/components/dashboard/SalesCycleWidget')),
+  pipeline_value: lazy(() => import('@/components/dashboard/PipelineValueWidget')),
 }

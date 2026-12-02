@@ -17,6 +17,7 @@ create table wpa.wpa_businesses (
   id text primary key,
   name text,
   lifecycle_stage wpa.lifecycle_stage not null default 'identified',
+  lead_source text,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
