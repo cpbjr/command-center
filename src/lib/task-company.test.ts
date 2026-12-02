@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { taskCompany, lastActivity, otherOpenTasks } from './task-company'
+import { taskCompany, lastActivity, otherOpenTasks, companyPatch } from './task-company'
 import type { CompanyRow } from './task-company'
 
 const UPPERKUTZ: CompanyRow = {
@@ -109,5 +109,61 @@ describe('otherOpenTasks', () => {
 
   it('returns [] when the only match is the current task', () => {
     expect(otherOpenTasks(all, 'biz-giesler', 13)).toEqual([])
+  })
+})
+
+// The Company picker writes both columns. A picker that the user never touched
+// must not rewrite the row, so a contract-only task stays contract-only.
+describe('companyPatch', () => {
+  it('leaves an untouched picker on a contract-only task alone', () => {
+    const current = { business_id: null, contract_id: 7 }
+    expect(companyPatch(current, 'biz-giesler', 'biz-giesler')).toEqual({
+      business_id: null,
+      contract_id: 7,
+    })
+  })
+
+  it('leaves an untouched picker on a company task alone', () => {
+    const current = { business_id: 'biz-upperkutz', contract_id: 12 }
+    expect(companyPatch(current, 'biz-upperkutz', 'biz-upperkutz')).toEqual({
+      business_id: 'biz-upperkutz',
+      contract_id: 12,
+    })
+  })
+
+  it('links the picked company and drops the contract on a contract-only task', () => {
+    expect(companyPatch({ business_id: null, contract_id: 7 }, 'biz-upperkutz', 'biz-giesler')).toEqual({
+      business_id: 'biz-upperkutz',
+      contract_id: null,
+    })
+  })
+
+  it('links the newly picked company and drops the old contract', () => {
+    expect(companyPatch({ business_id: 'biz-giesler', contract_id: 7 }, 'biz-upperkutz', 'biz-giesler')).toEqual({
+      business_id: 'biz-upperkutz',
+      contract_id: null,
+    })
+  })
+
+  it('clears both links when the picker is cleared', () => {
+    expect(companyPatch({ business_id: 'biz-upperkutz', contract_id: 7 }, null, 'biz-upperkutz')).toEqual({
+      business_id: null,
+      contract_id: null,
+    })
+    expect(companyPatch({ business_id: null, contract_id: 7 }, null, 'biz-giesler')).toEqual({
+      business_id: null,
+      contract_id: null,
+    })
+  })
+
+  it('keeps the defaults of a new task opened from a client page', () => {
+    expect(companyPatch({ business_id: null, contract_id: 7 }, null, null)).toEqual({
+      business_id: null,
+      contract_id: 7,
+    })
+    expect(companyPatch({ business_id: 'biz-giesler', contract_id: 7 }, 'biz-giesler', 'biz-giesler')).toEqual({
+      business_id: 'biz-giesler',
+      contract_id: 7,
+    })
   })
 })

@@ -47,6 +47,38 @@ export function taskCompany(task: TaskCompanySource | null | undefined): Company
   return null
 }
 
+// The two columns a task uses to point at a company. Both nullable: a task with
+// no company at all is valid, and a contract-only task has contract_id only.
+export interface TaskCompanyLink {
+  business_id: string | null
+  contract_id: number | null
+}
+
+/**
+ * The company columns to write when the Company picker is submitted.
+ *
+ * `current` is what the row holds now (or the client-page defaults for a new
+ * task). `initialBusinessId` is the company the picker opened on, which can come
+ * from either join. An untouched picker returns `current` unchanged, so editing
+ * a contract-only task does not silently rewrite its contract link. Picking a
+ * company writes business_id and drops contract_id (a client is company plus
+ * contract, and the direct link is the one the form owns now). Clearing writes
+ * both null.
+ */
+export function companyPatch(
+  current: TaskCompanyLink,
+  pickedBusinessId: string | null,
+  initialBusinessId: string | null,
+): TaskCompanyLink {
+  if (pickedBusinessId === initialBusinessId) {
+    return { business_id: current.business_id, contract_id: current.contract_id }
+  }
+  if (!pickedBusinessId) {
+    return { business_id: null, contract_id: null }
+  }
+  return { business_id: pickedBusinessId, contract_id: null }
+}
+
 export interface ActivityLike {
   occurred_at: string
 }
