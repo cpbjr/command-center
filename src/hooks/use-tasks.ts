@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase'
 import type { Database } from '@/lib/database.types'
 import { queryKeys } from '@/lib/query-keys'
 import { PRIORITY_ORDER } from '@/lib/constants'
+import type { CompanyRow } from '@/lib/task-company'
 
 type TaskRow = Database['wpa']['Tables']['wpa_tasks']['Row']
 
@@ -23,8 +24,8 @@ export type Task = Omit<
   assigned_to: TaskAssignee
   is_template: boolean
   tags: string[]
-  wpa_contracts: { id: number; wpa_businesses: { name: string } | null } | null
-  wpa_businesses: { name: string } | null
+  wpa_contracts: { id: number; wpa_businesses: CompanyRow | null } | null
+  wpa_businesses: CompanyRow | null
 }
 
 export type TaskInsert = {
@@ -53,7 +54,7 @@ export function useTasks(categoryFilter?: string, contractId?: number, businessI
     queryFn: async () => {
       let query = supabase
         .from('wpa_tasks')
-        .select('*, wpa_contracts(id, wpa_businesses(name)), wpa_businesses(name)')
+        .select('*, wpa_contracts(id, wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)), wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)')
         .eq('is_template', false)
 
       if (categoryFilter) {
@@ -91,7 +92,7 @@ export function useCreateTask() {
       const { data, error } = await supabase
         .from('wpa_tasks')
         .insert(task)
-        .select('*, wpa_contracts(id, wpa_businesses(name)), wpa_businesses(name)')
+        .select('*, wpa_contracts(id, wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)), wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)')
         .single()
 
       if (error) throw error
@@ -121,7 +122,7 @@ export function useUpdateTask() {
         .from('wpa_tasks')
         .update(payload)
         .eq('id', id)
-        .select('*, wpa_contracts(id, wpa_businesses(name)), wpa_businesses(name)')
+        .select('*, wpa_contracts(id, wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)), wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)')
         .single()
 
       if (error) throw error
@@ -176,7 +177,7 @@ export function useTemplateTasks() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('wpa_tasks')
-        .select('*, wpa_contracts(id, wpa_businesses(name)), wpa_businesses(name)')
+        .select('*, wpa_contracts(id, wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)), wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)')
         .eq('is_template', true)
         .order('created_at', { ascending: false })
 
@@ -220,7 +221,7 @@ export function useGenerateFromTemplates() {
     mutationFn: async () => {
       const { data: templates, error: fetchError } = await supabase
         .from('wpa_tasks')
-        .select('*, wpa_contracts(id, wpa_businesses(name)), wpa_businesses(name)')
+        .select('*, wpa_contracts(id, wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)), wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)')
         .eq('is_template', true)
         .not('recurrence_rule', 'is', null)
 

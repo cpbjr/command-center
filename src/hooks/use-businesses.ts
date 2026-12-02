@@ -113,6 +113,31 @@ export function useBusinesses(options: UseBusinessesOptions) {
   })
 }
 
+/**
+ * One business row, full shape (all columns the lead sheet reads), by id.
+ * Same source and `Business` shape as `useBusinesses`. Null when no id is given
+ * or the row is gone. Lives under the `businesses` key root so every business
+ * mutation that invalidates that root also refreshes this read.
+ */
+export function useBusiness(businessId: string | null) {
+  return useQuery<Business | null>({
+    queryKey: queryKeys.businesses.detail(businessId),
+    enabled: !!businessId,
+    queryFn: async () => {
+      if (!businessId) return null
+
+      const { data, error } = await supabase
+        .from('wpa_businesses_with_score')
+        .select('*')
+        .eq('id', businessId)
+        .maybeSingle()
+
+      if (error) throw error
+      return (data as Business | null) ?? null
+    },
+  })
+}
+
 export function useBusinessCategories() {
   return useQuery<string[]>({
     queryKey: queryKeys.businesses.categories(),

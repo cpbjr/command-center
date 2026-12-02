@@ -15,6 +15,7 @@ export const queryKeys = {
     audit: (businessId: string | null) => ['business-audit', businessId] as const,
     simpleRoot: ['businesses-simple'] as const,
     simple: (search = '') => ['businesses-simple', search] as const,
+    detail: (businessId: string | null) => ['businesses', 'detail', businessId] as const,
   },
 
   discovery: {
