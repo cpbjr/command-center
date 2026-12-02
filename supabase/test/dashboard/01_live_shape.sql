@@ -57,6 +57,23 @@ create table wpa.wpa_contracts (
   status text
 );
 
+-- Live shape for the D5 today widgets. Columns and status values as read from
+-- src/lib/database.types.ts and the app's task code (use-tasks.ts): the status
+-- check allows todo, in_progress, blocked, review and done. updated_at is the
+-- column the review inbox reads; the app bumps it, there is no trigger here.
+create table wpa.wpa_tasks (
+  id serial primary key,
+  title text not null,
+  status text not null default 'todo'
+    check (status in ('todo', 'in_progress', 'blocked', 'review', 'done')),
+  due_date date,
+  business_id text references wpa.wpa_businesses(id),
+  contract_id int references wpa.wpa_contracts(id),
+  is_template boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 create table books.members (
   user_id uuid primary key,
   role text,
@@ -66,13 +83,14 @@ create table books.members (
 -- Live access shape: every signed-in user gets full access to the wpa tables.
 revoke all on schema wpa, books from public;
 grant usage on schema wpa, books to authenticated;
-grant all on wpa.wpa_businesses, wpa.wpa_activity, wpa.wpa_contracts to authenticated;
+grant all on wpa.wpa_businesses, wpa.wpa_activity, wpa.wpa_contracts, wpa.wpa_tasks to authenticated;
 grant usage, select on all sequences in schema wpa to authenticated;
 grant execute on function wpa.set_updated_at() to authenticated;
 
 alter table wpa.wpa_businesses enable row level security;
 alter table wpa.wpa_activity enable row level security;
 alter table wpa.wpa_contracts enable row level security;
+alter table wpa.wpa_tasks enable row level security;
 
 create policy authenticated_full_access on wpa.wpa_businesses
   for all to authenticated using (true) with check (true);
@@ -81,6 +99,9 @@ create policy authenticated_full_access on wpa.wpa_activity
   for all to authenticated using (true) with check (true);
 
 create policy authenticated_full_access on wpa.wpa_contracts
+  for all to authenticated using (true) with check (true);
+
+create policy authenticated_full_access on wpa.wpa_tasks
   for all to authenticated using (true) with check (true);
 
 -- books.members is member-only. can_read() is security invoker, so the caller

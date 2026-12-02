@@ -92,9 +92,12 @@ export const DEFAULT_LAYOUT: DefaultLayoutEntry[] = [
 // says its data arrives in a later card. D2 wired the three CRM widgets; D3a
 // adds the two outreach widgets; D3b adds the three pipeline widgets; D4a adds
 // profit and loss, expenses and MRR; D4b adds cash and runway, revenue by
-// client, hourly rate and overdue invoices. The other keys get their bodies in
-// later cards.
+// client, hourly rate and overdue invoices; D5 adds today's tasks, the review
+// inbox and Bob activity.
 export const WIDGET_COMPONENTS: Partial<Record<WidgetKey, ComponentType>> = {
+  today_tasks: lazy(() => import('@/components/dashboard/TodayTasksWidget')),
+  review_inbox: lazy(() => import('@/components/dashboard/ReviewInboxWidget')),
+  bob_activity: lazy(() => import('@/components/dashboard/BobActivityWidget')),
   stage_board: lazy(() => import('@/components/dashboard/StageBoardWidget')),
   stage_movement: lazy(() => import('@/components/dashboard/StageMovementWidget')),
   quiet_leads: lazy(() => import('@/components/dashboard/QuietLeadsWidget')),

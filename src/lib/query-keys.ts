@@ -99,6 +99,9 @@ export const queryKeys = {
     revenueByClient: () => ['dashboard', 'revenue-by-client'] as const,
     hourlyRate: () => ['dashboard', 'hourly-rate'] as const,
     overdueInvoices: () => ['dashboard', 'overdue-invoices'] as const,
+    todayTasks: () => ['dashboard', 'today-tasks'] as const,
+    reviewInbox: () => ['dashboard', 'review-inbox'] as const,
+    bobActivity: () => ['dashboard', 'bob-activity'] as const,
   },
 
   gbpScores: {

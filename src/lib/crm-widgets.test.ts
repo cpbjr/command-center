@@ -7,7 +7,7 @@ import {
   stageBoardTotal,
   stageLabel,
 } from './crm-widgets'
-import { WIDGET_COMPONENTS } from './widgets'
+import { DEFAULT_LAYOUT, WIDGET_COMPONENTS } from './widgets'
 
 describe('movementWindow', () => {
   it('starts the week on Denver Monday and ends at now', () => {
@@ -109,13 +109,19 @@ describe('daysQuietLabel', () => {
 })
 
 describe('WIDGET_COMPONENTS', () => {
-  it('maps the three CRM keys and leaves the rest for later cards', () => {
+  it('maps the three CRM keys and every later card', () => {
     expect(WIDGET_COMPONENTS.stage_board).toBeTruthy()
     expect(WIDGET_COMPONENTS.stage_movement).toBeTruthy()
     expect(WIDGET_COMPONENTS.quiet_leads).toBeTruthy()
-    // D4b wired cash and runway, so the next unwired card (Today's tasks) is
-    // still left for a later card.
+    // D4b wired cash and runway. D5 wired the last three placeholders, so every
+    // key in the default layout now has a body and no card shows the
+    // later-data line.
     expect(WIDGET_COMPONENTS.cash_runway).toBeTruthy()
-    expect(WIDGET_COMPONENTS.today_tasks).toBeUndefined()
+    expect(WIDGET_COMPONENTS.today_tasks).toBeTruthy()
+    expect(WIDGET_COMPONENTS.review_inbox).toBeTruthy()
+    expect(WIDGET_COMPONENTS.bob_activity).toBeTruthy()
+    for (const entry of DEFAULT_LAYOUT) {
+      expect(WIDGET_COMPONENTS[entry.key]).toBeTruthy()
+    }
   })
 })
