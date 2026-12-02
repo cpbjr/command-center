@@ -75,6 +75,12 @@ export const queryKeys = {
     byBusiness: (businessId: string | null) => ['activity', businessId] as const,
   },
 
+  dashboard: {
+    catalog: () => ['dashboard', 'catalog'] as const,
+    layout: () => ['dashboard', 'layout'] as const,
+    canReadBooks: () => ['dashboard', 'can-read-books'] as const,
+  },
+
   gbpScores: {
     byContract: (contractId: number | null) => ['gbp-scores', contractId] as const,
   },
