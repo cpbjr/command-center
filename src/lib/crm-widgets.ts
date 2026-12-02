@@ -124,7 +124,9 @@ interface DenverDate {
   day: number
 }
 
-function denverDate(instant: Date): DenverDate {
+// The Denver calendar date of an instant, for cards that work in whole days
+// (the outreach weeks) as well as for the movement window below.
+export function denverDate(instant: Date): DenverDate {
   const parts = denverParts.formatToParts(instant)
   return {
     year: partValue(parts, 'year'),

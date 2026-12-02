@@ -8,6 +8,7 @@ cname="command-center-dash-${RANDOM}-${RANDOM}"
 password="command-center-dash-test-password"
 migration="supabase/migrations/20261202120000_dashboard_schema.sql"
 crm_migration="supabase/migrations/20261202160000_d2_crm_widgets.sql"
+outreach_migration="supabase/migrations/20261202180000_d3a_outreach_widgets.sql"
 
 cleanup() {
   docker rm -f "$cname" >/dev/null 2>&1 || true
@@ -67,20 +68,25 @@ apply "supabase/test/dashboard/01_live_shape.sql"
 
 expect_fail "schema assertions" "supabase/test/dashboard/02_assert.sql"
 expect_fail "CRM widget assertions" "supabase/test/dashboard/03_assert_crm_widgets.sql"
+expect_fail "outreach widget assertions" "supabase/test/dashboard/04_assert_outreach.sql"
 
 apply "$migration"
 apply "$crm_migration"
+apply "$outreach_migration"
 
 echo "green: assertions after the migrations"
 apply "supabase/test/dashboard/02_assert.sql"
 apply "supabase/test/dashboard/03_assert_crm_widgets.sql"
+apply "supabase/test/dashboard/04_assert_outreach.sql"
 echo "green: assertions passed after the migrations"
 
 echo "re-applying the migrations to prove they are idempotent"
 apply "$migration"
 apply "$crm_migration"
+apply "$outreach_migration"
 apply "supabase/test/dashboard/02_assert.sql"
 apply "supabase/test/dashboard/03_assert_crm_widgets.sql"
+apply "supabase/test/dashboard/04_assert_outreach.sql"
 echo "green: assertions passed after a second apply"
 
 echo "test-dashboard-db: ok"

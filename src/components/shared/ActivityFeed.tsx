@@ -12,12 +12,13 @@ interface ActivityFeedProps {
   businessId: string
 }
 
-const ACTIVITY_TYPES: ActivityType[] = ['call', 'email', 'meeting', 'text', 'action', 'note']
+const ACTIVITY_TYPES: ActivityType[] = ['call', 'email', 'meeting', 'appointment', 'text', 'action', 'note']
 
 const typeBadgeConfig: Record<ActivityType, { label: string; className: string }> = {
   call:         { label: 'Call',    className: 'bg-green-100 text-green-800 border-green-200' },
   email:        { label: 'Email',   className: 'bg-blue-100 text-blue-800 border-blue-200' },
   meeting:      { label: 'Meeting', className: 'bg-purple-100 text-purple-800 border-purple-200' },
+  appointment:  { label: 'Appointment', className: 'bg-rose-100 text-rose-800 border-rose-200' },
   text:         { label: 'Text',    className: 'bg-amber-100 text-amber-800 border-amber-200' },
   action:       { label: 'Action',  className: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
   note:         { label: 'Note',    className: 'bg-gray-100 text-gray-800 border-gray-200' },
@@ -36,6 +37,7 @@ export function ActivityFeed({ businessId }: ActivityFeedProps) {
   const [type, setType] = useState<ActivityType>('note')
   const [summary, setSummary] = useState('')
   const [date, setDate] = useState(todayISO)
+  const [scheduledFor, setScheduledFor] = useState('')
 
   const recent = activities.slice(0, 10)
 
@@ -43,6 +45,7 @@ export function ActivityFeed({ businessId }: ActivityFeedProps) {
     setType('note')
     setSummary('')
     setDate(todayISO())
+    setScheduledFor('')
     setShowForm(false)
   }
 
@@ -54,6 +57,12 @@ export function ActivityFeed({ businessId }: ActivityFeedProps) {
       type,
       summary: summary.trim(),
       occurred_at: (date || todayISO()) + 'T00:00:00Z',
+      // Only an appointment carries a scheduled time. An empty field leaves
+      // the column unset, which is what "optional" means here.
+      scheduled_for:
+        type === 'appointment' && scheduledFor
+          ? new Date(scheduledFor).toISOString()
+          : undefined,
     })
     resetForm()
   }
@@ -86,6 +95,20 @@ export function ActivityFeed({ businessId }: ActivityFeedProps) {
               <Input type="date" value={date} onChange={e => setDate(e.target.value)} className="h-8 text-sm" />
             </div>
           </div>
+          {type === 'appointment' && (
+            <div className="space-y-1">
+              <label htmlFor="activity-scheduled-for" className="text-xs font-medium">
+                Appointment time (optional)
+              </label>
+              <Input
+                id="activity-scheduled-for"
+                type="datetime-local"
+                value={scheduledFor}
+                onChange={e => setScheduledFor(e.target.value)}
+                className="h-8 text-sm"
+              />
+            </div>
+          )}
           <div className="space-y-1">
             <label className="text-xs font-medium">Summary *</label>
             <textarea
@@ -121,6 +144,11 @@ export function ActivityFeed({ businessId }: ActivityFeedProps) {
               <div className="flex-1 min-w-0">
                 <p className="text-sm line-clamp-2">{activity.summary}</p>
                 <span className="text-xs text-muted-foreground">{formatDate(activity.occurred_at)}</span>
+                {activity.scheduled_for && (
+                  <span className="block text-xs text-muted-foreground">
+                    Scheduled {formatDate(activity.scheduled_for)}
+                  </span>
+                )}
               </div>
             </div>
           )

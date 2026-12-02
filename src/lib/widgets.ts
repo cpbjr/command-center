@@ -89,10 +89,13 @@ export const DEFAULT_LAYOUT: DefaultLayoutEntry[] = [
 ]
 
 // A widget key to its card body. A key with no entry still renders: the card
-// says its data arrives in a later card. D2 wires the three CRM widgets; the
-// other keys get their bodies in later cards.
+// says its data arrives in a later card. D2 wired the three CRM widgets; D3a
+// adds the two outreach widgets. The other keys get their bodies in later
+// cards.
 export const WIDGET_COMPONENTS: Partial<Record<WidgetKey, ComponentType>> = {
   stage_board: lazy(() => import('@/components/dashboard/StageBoardWidget')),
   stage_movement: lazy(() => import('@/components/dashboard/StageMovementWidget')),
   quiet_leads: lazy(() => import('@/components/dashboard/QuietLeadsWidget')),
+  weekly_outreach: lazy(() => import('@/components/dashboard/WeeklyOutreachWidget')),
+  appointments: lazy(() => import('@/components/dashboard/AppointmentsWidget')),
 }
