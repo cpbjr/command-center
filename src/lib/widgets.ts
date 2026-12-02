@@ -3,7 +3,14 @@
 //
 // Titles, sizes, data sources and agent descriptions live in the database
 // table wpa.dashboard_widget_catalog (v2 item 5), so this file stays a key
-// list plus the default order. The page and the MCP both read the catalog.
+// list, the default order, and the map from a key to its card body.
+//
+// The card bodies are lazy so importing the registry (the layout reducer and
+// its tests do) never loads the data hooks or the Supabase client. A body is
+// fetched when its card first renders.
+
+import { lazy } from 'react'
+import type { ComponentType } from 'react'
 
 export type WidgetKey =
   | 'today_tasks'
@@ -80,3 +87,12 @@ export const DEFAULT_LAYOUT: DefaultLayoutEntry[] = [
   { key: 'overdue_invoices', state: 'hidden', position: 6 },
   { key: 'bob_activity', state: 'hidden', position: 7 },
 ]
+
+// A widget key to its card body. A key with no entry still renders: the card
+// says its data arrives in a later card. D2 wires the three CRM widgets; the
+// other keys get their bodies in later cards.
+export const WIDGET_COMPONENTS: Partial<Record<WidgetKey, ComponentType>> = {
+  stage_board: lazy(() => import('@/components/dashboard/StageBoardWidget')),
+  stage_movement: lazy(() => import('@/components/dashboard/StageMovementWidget')),
+  quiet_leads: lazy(() => import('@/components/dashboard/QuietLeadsWidget')),
+}

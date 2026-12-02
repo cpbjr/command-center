@@ -79,6 +79,10 @@ export const queryKeys = {
     catalog: () => ['dashboard', 'catalog'] as const,
     layout: () => ['dashboard', 'layout'] as const,
     canReadBooks: () => ['dashboard', 'can-read-books'] as const,
+    stageBoard: () => ['dashboard', 'stage-board'] as const,
+    stageMovement: (from: string, to: string) =>
+      ['dashboard', 'stage-movement', from, to] as const,
+    quietLeads: (days: number) => ['dashboard', 'quiet-leads', days] as const,
   },
 
   gbpScores: {

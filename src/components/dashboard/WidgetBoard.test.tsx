@@ -7,6 +7,11 @@ import WidgetTray from './WidgetTray'
 import type { BoardItem } from './WidgetBoard'
 import type { LayoutItem } from '@/lib/dashboard-layout'
 
+// The card bodies fetch through React Query and Supabase. This test is about
+// dragging, hiding and removing, so the registry is emptied and every card
+// keeps its placeholder body.
+vi.mock('@/lib/widgets', () => ({ WIDGET_COMPONENTS: {} }))
+
 // happy-dom has no layout engine, so every element reports a zero rect. dnd-kit
 // needs real geometry to pick a keyboard target, so each card gets a distinct
 // 100px-tall rect in board order. The drag itself still runs through dnd-kit.

@@ -7,6 +7,7 @@ cd "$root"
 cname="command-center-dash-${RANDOM}-${RANDOM}"
 password="command-center-dash-test-password"
 migration="supabase/migrations/20261202120000_dashboard_schema.sql"
+crm_migration="supabase/migrations/20261202160000_d2_crm_widgets.sql"
 
 cleanup() {
   docker rm -f "$cname" >/dev/null 2>&1 || true
@@ -44,31 +45,42 @@ apply() {
   echo "applied ${file}"
 }
 
+# Runs an assertion file that must fail, so a check cannot pass by accident
+# before the object it covers exists.
+expect_fail() {
+  local label="$1"
+  local file="$2"
+  local status=0
+  set +e
+  docker exec -i "$cname" psql -v ON_ERROR_STOP=1 -U postgres -d postgres -X < "$file"
+  status=$?
+  set -e
+  if [ "$status" -eq 0 ]; then
+    echo "failed: ${label} passed before the migration" >&2
+    exit 1
+  fi
+  echo "red: ${label} failed before the migration (exit ${status})"
+}
+
 apply "supabase/test/dashboard/00_auth_stub.sql"
 apply "supabase/test/dashboard/01_live_shape.sql"
 
-echo "red: assertions before the migration (expect a missing column or table)"
-set +e
-docker exec -i "$cname" psql -v ON_ERROR_STOP=1 -U postgres -d postgres -X \
-  < "supabase/test/dashboard/02_assert.sql"
-red_status=$?
-set -e
-
-if [ "$red_status" -eq 0 ]; then
-  echo "failed: assertions passed before the migration" >&2
-  exit 1
-fi
-echo "red: assertions failed before the migration (exit ${red_status})"
+expect_fail "schema assertions" "supabase/test/dashboard/02_assert.sql"
+expect_fail "CRM widget assertions" "supabase/test/dashboard/03_assert_crm_widgets.sql"
 
 apply "$migration"
+apply "$crm_migration"
 
-echo "green: assertions after the migration"
+echo "green: assertions after the migrations"
 apply "supabase/test/dashboard/02_assert.sql"
-echo "green: assertions passed after the migration"
+apply "supabase/test/dashboard/03_assert_crm_widgets.sql"
+echo "green: assertions passed after the migrations"
 
-echo "re-applying the migration to prove it is idempotent"
+echo "re-applying the migrations to prove they are idempotent"
 apply "$migration"
+apply "$crm_migration"
 apply "supabase/test/dashboard/02_assert.sql"
+apply "supabase/test/dashboard/03_assert_crm_widgets.sql"
 echo "green: assertions passed after a second apply"
 
 echo "test-dashboard-db: ok"

@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { WIDGET_COMPONENTS } from '@/lib/widgets'
+import type { WidgetKey } from '@/lib/widgets'
 import type { BoardItem } from './WidgetBoard'
 
 interface WidgetCardProps {
@@ -46,6 +48,7 @@ export default function WidgetCard({
   onRemove,
 }: WidgetCardProps) {
   const reducedMotion = usePrefersReducedMotion()
+  const Body = WIDGET_COMPONENTS[item.key as WidgetKey]
   const {
     attributes,
     listeners,
@@ -107,7 +110,14 @@ export default function WidgetCard({
       {item.agentDescription && (
         <p className="mt-3 text-sm leading-relaxed text-text-secondary">{item.agentDescription}</p>
       )}
-      <p className="mt-2 text-xs text-text-tertiary">Data arrives in a later card.</p>
+
+      {Body ? (
+        <Suspense fallback={<p className="mt-3 text-sm text-text-tertiary">Loading...</p>}>
+          <Body />
+        </Suspense>
+      ) : (
+        <p className="mt-2 text-xs text-text-tertiary">Data arrives in a later card.</p>
+      )}
 
       <div className="mt-4 flex flex-wrap gap-2">
         <button

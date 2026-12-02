@@ -1,0 +1,99 @@
+import { useState } from 'react'
+import { useQuietLeads } from '@/hooks/use-crm-widgets'
+import {
+  DEFAULT_QUIET_LEAD_DAYS,
+  QUIET_LEAD_DAY_OPTIONS,
+  daysQuietLabel,
+  formatMovementDate,
+  stageLabel,
+} from '@/lib/crm-widgets'
+import { cn } from '@/lib/utils'
+
+const dayButtonClass =
+  'inline-flex min-h-11 items-center justify-center rounded-md border px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pine-mid'
+
+// Quiet leads: open leads and prospects with no call, email or text in the
+// chosen number of days. The count is a table of text, not a chart.
+export default function QuietLeadsWidget() {
+  const [days, setDays] = useState<number>(DEFAULT_QUIET_LEAD_DAYS)
+  const { data, isLoading, error } = useQuietLeads(days)
+  const rows = data ?? []
+
+  return (
+    <div className="mt-3">
+      <div role="group" aria-label="Quiet lead days" className="flex flex-wrap gap-2">
+        {QUIET_LEAD_DAY_OPTIONS.map((option) => {
+          const active = option === days
+          return (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setDays(option)}
+              className={cn(
+                dayButtonClass,
+                active
+                  ? 'border-pine-mid bg-pine-light/20 text-pine-deep'
+                  : 'border-border-light text-text-secondary hover:bg-cream',
+              )}
+            >
+              {option} days
+            </button>
+          )
+        })}
+      </div>
+
+      {isLoading && <p className="mt-3 text-sm text-text-tertiary">Loading...</p>}
+
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-destructive">
+          Could not load this card.
+        </p>
+      )}
+
+      {!isLoading && !error && rows.length === 0 && (
+        <p className="mt-3 text-sm text-text-tertiary">No data yet</p>
+      )}
+
+      {rows.length > 0 && (
+        <table className="mt-3 w-full text-sm">
+          <caption className="sr-only">
+            Open leads and prospects with no call, email or text in {days} days
+          </caption>
+          <thead>
+            <tr className="border-b border-border-subtle text-left text-xs uppercase tracking-wide text-text-tertiary">
+              <th scope="col" className="py-1 font-medium">
+                Company
+              </th>
+              <th scope="col" className="py-1 font-medium">
+                Stage
+              </th>
+              <th scope="col" className="py-1 text-right font-medium">
+                Last touch
+              </th>
+              <th scope="col" className="py-1 text-right font-medium">
+                Quiet
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.business_id} className="border-b border-border-subtle last:border-0">
+                <th scope="row" className="py-1 text-left font-normal text-text-primary">
+                  {row.business_name}
+                </th>
+                <td className="py-1 text-text-secondary">{stageLabel(row.stage)}</td>
+                <td className="py-1 text-right whitespace-nowrap text-text-secondary">
+                  {row.last_touch ? formatMovementDate(row.last_touch) : 'None'}
+                </td>
+                <td className="py-1 text-right whitespace-nowrap tabular-nums text-text-secondary">
+                  {daysQuietLabel(row.days_quiet)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}
