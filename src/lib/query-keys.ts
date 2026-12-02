@@ -92,6 +92,9 @@ export const queryKeys = {
     leadSources: () => ['dashboard', 'lead-sources'] as const,
     salesCycle: () => ['dashboard', 'sales-cycle'] as const,
     pipelineValue: () => ['dashboard', 'pipeline-value'] as const,
+    pnl: () => ['dashboard', 'pnl'] as const,
+    expenses: () => ['dashboard', 'expenses'] as const,
+    mrr: () => ['dashboard', 'mrr'] as const,
   },
 
   gbpScores: {

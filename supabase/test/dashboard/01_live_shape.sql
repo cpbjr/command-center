@@ -90,3 +90,77 @@ grant select on books.members to authenticated;
 
 create policy members_read_own on books.members
   for select to authenticated using (user_id = auth.uid());
+
+-- is_member() mirrors the live function and the can_read pattern: security
+-- invoker, so the caller's own row in books.members decides the answer. It is
+-- the source every live books table policy uses.
+create or replace function books.is_member()
+returns boolean
+language sql
+stable
+security invoker
+as $$
+  select exists (
+    select 1 from books.members where user_id = auth.uid()
+  );
+$$;
+
+revoke all on function books.is_member() from public;
+grant execute on function books.is_member() to authenticated;
+
+-- Live books shape for the money views. Columns as listed by Oscar on
+-- 2026-12-02. Shape only, no live data.
+create table books.transactions (
+  id uuid primary key default gen_random_uuid(),
+  "date" date,
+  description text,
+  transaction_type text,
+  notes text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  destination_account text,
+  user_id uuid,
+  recurring_expense_id uuid,
+  external_id text,
+  source_ref text,
+  source_hash text,
+  locked_at timestamptz
+);
+
+create table books.transaction_splits (
+  id uuid primary key default gen_random_uuid(),
+  transaction_id uuid,
+  account_id uuid,
+  amount numeric,
+  is_debit boolean,
+  memo text,
+  created_at timestamptz default now(),
+  reconciled boolean default false,
+  reconciliation_session_id uuid
+);
+
+create table books.accounts (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  account_type text,
+  account_subtype text,
+  balance numeric,
+  is_active boolean default true
+);
+
+grant select on books.transactions, books.transaction_splits, books.accounts
+  to authenticated;
+
+-- One member-only policy per table, exactly the live shape.
+alter table books.transactions enable row level security;
+alter table books.transaction_splits enable row level security;
+alter table books.accounts enable row level security;
+
+create policy transactions_member_all on books.transactions
+  for all to authenticated using (books.is_member());
+
+create policy transaction_splits_member_all on books.transaction_splits
+  for all to authenticated using (books.is_member());
+
+create policy accounts_member_all on books.accounts
+  for all to authenticated using (books.is_member());

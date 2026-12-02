@@ -113,6 +113,7 @@ describe('WIDGET_COMPONENTS', () => {
     expect(WIDGET_COMPONENTS.stage_board).toBeTruthy()
     expect(WIDGET_COMPONENTS.stage_movement).toBeTruthy()
     expect(WIDGET_COMPONENTS.quiet_leads).toBeTruthy()
-    expect(WIDGET_COMPONENTS.pnl).toBeUndefined()
+    // D4a wired the money widgets, so cash and runway (D4b) is still a later card.
+    expect(WIDGET_COMPONENTS.cash_runway).toBeUndefined()
   })
 })
