@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from mcp_crm.dashboard import MONEY_REFUSAL, USER_ENV, DashboardTools
+from mcp_crm.dashboard import MONEY_REFUSAL, USER_ENV, WRITE_REFUSAL, DashboardTools
 from mcp_crm.reader import Book, CrmReader, to_e164
 from mcp_crm.server import build_app, build_server
 from mcp_crm.tokens import MemoryTokenStore
@@ -36,7 +36,7 @@ WRITE_TOOLS = {
     "update_contact",
 }
 
-DASHBOARD_TOOLS = {"list_widgets", "get_widget"}
+DASHBOARD_TOOLS = {"list_widgets", "get_widget", "set_widget"}
 
 ALL_TOOLS = READ_TOOLS | WRITE_TOOLS | DASHBOARD_TOOLS
 
@@ -1491,7 +1491,7 @@ class _DashResult:
 
 
 class FakeDashboardQuery:
-    """Fluent stand-in for a schema-scoped select. No network."""
+    """Fluent stand-in for a schema-scoped select or upsert. No network."""
 
     def __init__(self, client, table):
         self.client = client
@@ -1515,6 +1515,10 @@ class FakeDashboardQuery:
         self._limit = count
         return self
 
+    def upsert(self, payload, on_conflict="", **_kwargs):
+        self.ops.append(("upsert", dict(payload), on_conflict))
+        return self
+
     def _rows(self):
         rows = [dict(row) for row in self.client.tables.get(self.table, [])]
         for op in self.ops:
@@ -1528,7 +1532,25 @@ class FakeDashboardQuery:
 
     def execute(self):
         self.client.queries.append(self)
+        for op in self.ops:
+            if op[0] == "upsert":
+                return _DashResult(self._apply_upsert(op[1], op[2]))
         return _DashResult(self._rows())
+
+    def _apply_upsert(self, payload, on_conflict):
+        keys = [part.strip() for part in on_conflict.split(",") if part.strip()]
+        rows = self.client.tables.setdefault(self.table, [])
+        match = None
+        if keys:
+            for row in rows:
+                if all(row.get(key) == payload.get(key) for key in keys):
+                    match = row
+                    break
+        if match is None:
+            rows.append(dict(payload))
+            return [dict(payload)]
+        match.update(payload)
+        return [dict(match)]
 
 
 class FakeDashboardRpc:
@@ -1565,6 +1587,14 @@ class FakeDashboardClient:
             query.table
             for query in self.queries
             if query.table not in ("dashboard_widget_catalog", "dashboard_widgets")
+        ]
+
+    def writes(self):
+        return [
+            op[1]
+            for query in self.queries
+            for op in query.ops
+            if op[0] == "upsert"
         ]
 
 
@@ -1723,5 +1753,196 @@ def test_get_widget_calls_functions_with_the_planned_arguments(monkeypatch):
 
     appointments = [params for name, params in client.rpcs if name == "f_appointments"]
     assert appointments == [{"from_date": "2026-10-05", "to_date": "2026-11-30"}]
+
+
+# ---------------------------------------------------------------------------
+# D6b: set_widget. The write runs on the service role, so the tool is Buddy
+# only and the layout user is fixed by the environment. No argument can point
+# the write at another user's layout.
+# ---------------------------------------------------------------------------
+
+OTHER_DASHBOARD_USER = "99999999-9999-9999-9999-999999999999"
+
+
+def _layout_row(key="stage_board", state="shown", position=4, user_id=DASHBOARD_USER):
+    return {
+        "user_id": user_id,
+        "widget_key": key,
+        "state": state,
+        "position": position,
+    }
+
+
+@pytest.mark.parametrize("label", ["nancy", "test", "env"])
+def test_set_widget_is_refused_for_every_non_buddy_label(label, monkeypatch):
+    app, token, client = _dashboard_session(label, monkeypatch)
+    with McpSession(app, token) as session:
+        result = session.call("set_widget", {"key": "stage_board", "state": "hidden"})
+    assert result["error"] == WRITE_REFUSAL
+    assert result["message"] == WRITE_REFUSAL
+    # The refusal happens before any table is touched.
+    assert client.queries == []
+    assert client.writes() == []
+
+
+def test_set_widget_publishes_no_user_argument(monkeypatch):
+    app, token, client = _dashboard_session("grok", monkeypatch)
+    with McpSession(app, token) as session:
+        listed = session.request("tools/list").json()
+    tools = {tool["name"]: tool for tool in listed["result"]["tools"]}
+    assert "set_widget" in tools
+    schema = tools["set_widget"]["inputSchema"]
+    assert set(schema["properties"]) == {"key", "state", "position"}
+
+
+def test_set_widget_writes_the_env_user_and_ignores_a_user_id_argument(monkeypatch):
+    app, token, client = _dashboard_session("grok", monkeypatch)
+    with McpSession(app, token) as session:
+        result = session.call(
+            "set_widget",
+            {
+                "key": "stage_board",
+                "state": "hidden",
+                "position": 2,
+                "user_id": OTHER_DASHBOARD_USER,
+            },
+        )
+
+    assert "error" not in result
+    assert result["widget"] == "stage_board"
+    assert result["state"] == "hidden"
+    assert result["position"] == 2
+    assert result["user_id"] == DASHBOARD_USER
+    assert "stage_board" in result["message"]
+    assert "hidden" in result["message"]
+    assert "2" in result["message"]
+    assert DASHBOARD_USER in result["message"]
+
+    rows = client.tables["dashboard_widgets"]
+    assert len(rows) == 1
+    assert rows[0]["user_id"] == DASHBOARD_USER
+    assert rows[0]["widget_key"] == "stage_board"
+    assert rows[0]["state"] == "hidden"
+    assert rows[0]["position"] == 2
+    assert all(row["user_id"] != OTHER_DASHBOARD_USER for row in rows)
+
+    writes = client.writes()
+    assert len(writes) == 1
+    assert writes[0]["user_id"] == DASHBOARD_USER
+    # updated_at belongs to the database.
+    assert "updated_at" not in writes[0]
+
+
+def test_set_widget_upserts_over_an_existing_row(monkeypatch):
+    client = FakeDashboardClient(layout=[_layout_row()])
+    app, token, client = _dashboard_session("grok", monkeypatch, client=client)
+    with McpSession(app, token) as session:
+        session.call(
+            "set_widget",
+            {"key": "stage_board", "state": "removed", "position": 7},
+        )
+
+    rows = client.tables["dashboard_widgets"]
+    assert len(rows) == 1
+    assert rows[0]["state"] == "removed"
+    assert rows[0]["position"] == 7
+    assert client.writes()[0]["widget_key"] == "stage_board"
+
+
+def test_set_widget_moves_a_money_widget_without_reading_figures(monkeypatch):
+    app, token, client = _dashboard_session("grok", monkeypatch)
+    with McpSession(app, token) as session:
+        result = session.call(
+            "set_widget",
+            {"key": "cash_runway", "state": "hidden", "position": 0},
+        )
+    assert "error" not in result
+    assert client.figure_reads() == []
+    assert client.writes()[0]["widget_key"] == "cash_runway"
+    assert client.tables["dashboard_widgets"][0]["state"] == "hidden"
+
+
+def test_set_widget_rejects_an_unknown_key(monkeypatch):
+    app, token, client = _dashboard_session("grok", monkeypatch)
+    with McpSession(app, token) as session:
+        result = session.call("set_widget", {"key": "no_such_widget", "state": "shown"})
+    assert "error" in result
+    assert "no_such_widget" in result["error"]
+    assert client.writes() == []
+
+
+@pytest.mark.parametrize("state", ["SHOWN", "visible", "show", ""])
+def test_set_widget_rejects_a_bad_state(state, monkeypatch):
+    app, token, client = _dashboard_session("grok", monkeypatch)
+    with McpSession(app, token) as session:
+        result = session.call("set_widget", {"key": "stage_board", "state": state})
+    assert "error" in result
+    assert "shown, hidden, removed" in result["error"]
+    assert client.writes() == []
+
+
+def test_set_widget_rejects_a_negative_position(monkeypatch):
+    app, token, client = _dashboard_session("grok", monkeypatch)
+    with McpSession(app, token) as session:
+        result = session.call(
+            "set_widget",
+            {"key": "stage_board", "state": "shown", "position": -1},
+        )
+    assert "error" in result
+    assert "position" in result["error"]
+    assert client.writes() == []
+
+
+def test_set_widget_keeps_the_existing_position_when_absent(monkeypatch):
+    client = FakeDashboardClient(layout=[_layout_row(position=4)])
+    app, token, client = _dashboard_session("grok", monkeypatch, client=client)
+    with McpSession(app, token) as session:
+        result = session.call("set_widget", {"key": "stage_board", "state": "hidden"})
+
+    assert "error" not in result
+    assert result["position"] == 4
+    assert result["message"].count("4") >= 1
+    assert client.writes() == [
+        {
+            "user_id": DASHBOARD_USER,
+            "widget_key": "stage_board",
+            "state": "hidden",
+            "position": 4,
+        }
+    ]
+
+    layout_queries = [query for query in client.queries if query.table == "dashboard_widgets"]
+    assert len(layout_queries) == 2
+    read, write = layout_queries
+    assert ("select", "widget_key,state,position") in read.ops
+    assert ("eq", "user_id", DASHBOARD_USER) in read.ops
+    assert ("eq", "widget_key", "stage_board") in read.ops
+    assert write.ops[0][0] == "upsert"
+    assert client.tables["dashboard_widgets"][0]["position"] == 4
+    assert client.tables["dashboard_widgets"][0]["state"] == "hidden"
+
+
+def test_set_widget_errors_when_the_user_env_is_missing(monkeypatch):
+    app, token, client = _dashboard_session("grok", monkeypatch, user_id=None)
+    with McpSession(app, token) as session:
+        result = session.call("set_widget", {"key": "stage_board", "state": "shown"})
+    assert "error" in result
+    assert USER_ENV in result["error"]
+    assert client.queries == []
+
+
+def test_set_widget_logs_the_label_and_key_not_the_token(caplog, monkeypatch):
+    app, token, client = _dashboard_session("grok", monkeypatch)
+    caplog.set_level(logging.INFO, logger="mcp_crm")
+    with McpSession(app, token) as session:
+        session.call(
+            "set_widget",
+            {"key": "stage_board", "state": "hidden", "position": 1},
+        )
+    assert "tool=set_widget" in caplog.text
+    assert "label=grok" in caplog.text
+    assert "row_id=stage_board" in caplog.text
+    assert " at=" in caplog.text
+    assert token not in caplog.text
 
 

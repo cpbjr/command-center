@@ -5,6 +5,9 @@ The money gate therefore lives here: a catalog row with requires_books true is
 read only for the Buddy label. Every other label is refused with an error, never
 zeros and never an empty success. The catalog is still read for every label so
 list_widgets can name every card without reading a figure.
+
+set_widget is a service-role write, so it is Buddy only as well. The layout user
+is fixed by MCP_DASHBOARD_USER_ID and is never taken from a tool argument.
 """
 import os
 from datetime import date, datetime, time, timedelta
@@ -12,12 +15,14 @@ from zoneinfo import ZoneInfo
 
 MONEY_LABEL = "grok"
 MONEY_REFUSAL = "Only Buddy can read money widgets"
+WRITE_REFUSAL = "Only Buddy can change a widget"
 USER_ENV = "MCP_DASHBOARD_USER_ID"
 
 CATALOG = "dashboard_widget_catalog"
 LAYOUT = "dashboard_widgets"
 CATALOG_COLUMNS = "widget_key,title,size,source,agent_description,requires_books"
 LAYOUT_COLUMNS = "widget_key,state,position"
+LAYOUT_STATES = ("shown", "hidden", "removed")
 STATE_DEFAULT = "shown"
 DEFAULT_QUIET_DAYS = 14
 MOVEMENT_DAYS = 30
@@ -91,7 +96,7 @@ def _function_params(name: str, from_date=None, to_date=None, days=None) -> dict
 
 
 class DashboardTools:
-    """list_widgets and get_widget over a schema-scoped service-role client."""
+    """list_widgets, get_widget and set_widget over a schema-scoped client."""
 
     def __init__(self, client):
         self.client = client
@@ -182,4 +187,90 @@ class DashboardTools:
             "widget": text_key,
             "requires_books": bool(card.get("requires_books")),
             "rows": data,
+        }
+
+    def set_widget(
+        self,
+        key: str,
+        state: str,
+        position: int | None = None,
+        label: str = "",
+    ) -> dict:
+        """Move one widget on the configured user's layout.
+
+        This is a service-role write, so it is Buddy only. The user comes from
+        the environment and never from a tool argument, which means a token
+        cannot point the write at another user's layout. Money widgets may be
+        moved: the layout says nothing about the figures behind the card.
+        """
+        if label != MONEY_LABEL:
+            return _error(WRITE_REFUSAL)
+
+        user_id = (os.environ.get(USER_ENV) or "").strip()
+        if not user_id:
+            return _error(f"{USER_ENV} is not set")
+
+        text_key = str(key or "").strip()
+        cards = _rows(
+            self.client.table(CATALOG)
+            .select(CATALOG_COLUMNS)
+            .eq("widget_key", text_key)
+            .limit(1)
+            .execute()
+        )
+        if not cards:
+            return _error(f"Unknown widget: {text_key}")
+
+        if state not in LAYOUT_STATES:
+            allowed = ", ".join(LAYOUT_STATES)
+            return _error(f"state must be one of {allowed}")
+
+        if position is not None and (
+            isinstance(position, bool)
+            or not isinstance(position, int)
+            or position < 0
+        ):
+            return _error("position must be a whole number, zero or more")
+
+        resolved = position
+        if resolved is None:
+            # Keep the saved position when the caller does not name one.
+            try:
+                current = _rows(
+                    self.client.table(LAYOUT)
+                    .select(LAYOUT_COLUMNS)
+                    .eq("user_id", user_id)
+                    .eq("widget_key", text_key)
+                    .limit(1)
+                    .execute()
+                )
+            except Exception as exc:  # noqa: BLE001 - a read failure is an error result
+                return _error(f"{text_key}: {exc}")
+            if current:
+                resolved = current[0].get("position")
+
+        payload = {
+            "user_id": user_id,
+            "widget_key": text_key,
+            "state": state,
+            "position": resolved,
+        }
+        try:
+            self.client.table(LAYOUT).upsert(
+                payload, on_conflict="user_id,widget_key"
+            ).execute()
+        except Exception as exc:  # noqa: BLE001 - any write failure is an error result
+            return _error(f"{text_key}: {exc}")
+
+        shown_position = "unset" if resolved is None else str(resolved)
+        message = (
+            f"Widget {text_key} is {state} at position {shown_position} "
+            f"for {user_id}"
+        )
+        return {
+            "message": message,
+            "widget": text_key,
+            "state": state,
+            "position": resolved,
+            "user_id": user_id,
         }

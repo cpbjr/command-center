@@ -21,6 +21,8 @@ READ_SCOPE = "crm:read"
 PUBLIC_PATH = "/crm/mcp"
 NANCY_LABEL = "nancy"
 BUDDY_LABEL = "grok"
+# These tools carry their own label rule and refuse with the tool's error shape.
+TOOL_GATED = frozenset({"set_widget"})
 NANCY_TOOLS = frozenset({
     "find_contact_by_phone",
     "search",
@@ -87,6 +89,9 @@ def _log_call(name: str, label: str, row_id) -> None:
 
 
 def _deny(name: str, label: str) -> str | None:
+    if name in TOOL_GATED:
+        # The tool refuses every label but Buddy itself.
+        return None
     if label == NANCY_LABEL and name not in NANCY_TOOLS:
         if name == "update_contact":
             return "Only Buddy can update a contact"
@@ -357,6 +362,20 @@ def build_server(
             )
 
         return _call(reader, "get_widget", run, row_id=key)
+
+    @server.tool(description="Buddy only. Set one dashboard widget's state and position for the configured layout user.")
+    def set_widget(key: str, state: str, position: int | None = None) -> dict:
+        def run():
+            if dashboard is None:
+                return _not_configured()
+            return dashboard.set_widget(
+                key,
+                state,
+                position=position,
+                label=_label(),
+            )
+
+        return _call(reader, "set_widget", run, row_id=key)
 
     return server
 
