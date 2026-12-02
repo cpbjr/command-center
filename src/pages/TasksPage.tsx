@@ -2,18 +2,27 @@ import { useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { TaskBoard } from '@/components/tasks/TaskBoard'
 import { TaskCard } from '@/components/tasks/TaskCard'
+import { TaskDetail } from '@/components/tasks/TaskDetail'
 import { TaskForm } from '@/components/tasks/TaskForm'
 import { useTasks, useGenerateFromTemplates } from '@/hooks/use-tasks'
 import type { Task } from '@/hooks/use-tasks'
+import { taskCompany } from '@/lib/task-company'
 import { cn } from '@/lib/utils'
 
 export default function TasksPage() {
   const [formOpen, setFormOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
+  // Which task the read-only view is showing. Stored by id and resolved against
+  // the live query so a status change shows without reopening the sheet.
+  const [viewingTaskId, setViewingTaskId] = useState<number | null>(null)
   const [view, setView] = useState<'board' | 'byClient'>('board')
   const [generatedCount, setGeneratedCount] = useState<number | null>(null)
   const { data: tasks = [], isLoading, error } = useTasks()
   const generateTemplates = useGenerateFromTemplates()
+
+  const viewingTask = viewingTaskId === null
+    ? null
+    : tasks.find((task) => task.id === viewingTaskId) ?? null
 
   function handleGenerateRecurring() {
     generateTemplates.mutate(undefined, {
@@ -26,9 +35,19 @@ export default function TasksPage() {
     setFormOpen(true)
   }
 
+  /** A card click opens the read-only task view, not the form. */
+  function handleOpenTask(task: Task) {
+    setViewingTaskId(task.id)
+  }
+
   function handleEdit(task: Task) {
+    setViewingTaskId(null)
     setEditingTask(task)
     setFormOpen(true)
+  }
+
+  function handleDetailClose(open: boolean) {
+    if (!open) setViewingTaskId(null)
   }
 
   function handleFormClose(open: boolean) {
@@ -104,14 +123,14 @@ export default function TasksPage() {
       )}
 
       {!isLoading && !error && tasks.length > 0 && view === 'board' && (
-        <TaskBoard tasks={tasks} onAdd={handleAdd} onEdit={handleEdit} />
+        <TaskBoard tasks={tasks} onAdd={handleAdd} onEdit={handleOpenTask} />
       )}
 
       {!isLoading && !error && tasks.length > 0 && view === 'byClient' && (
         <div className="space-y-6">
           {Object.entries(
             tasks.reduce<Record<string, Task[]>>((acc, task) => {
-              const key = task.wpa_contracts?.wpa_businesses?.name ?? 'Unassigned'
+              const key = taskCompany(task)?.name ?? 'Unassigned'
               ;(acc[key] ??= []).push(task)
               return acc
             }, {})
@@ -125,13 +144,20 @@ export default function TasksPage() {
                 </h3>
                 <div>
                   {clientTasks.map((task) => (
-                    <TaskCard key={task.id} task={task} onEdit={handleEdit} />
+                    <TaskCard key={task.id} task={task} onEdit={handleOpenTask} />
                   ))}
                 </div>
               </div>
             ))}
         </div>
       )}
+
+      <TaskDetail
+        task={viewingTask}
+        open={viewingTaskId !== null}
+        onOpenChange={handleDetailClose}
+        onEdit={handleEdit}
+      />
 
       <TaskForm open={formOpen} onOpenChange={handleFormClose} task={editingTask} />
     </div>

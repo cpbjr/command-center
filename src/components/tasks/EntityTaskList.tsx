@@ -3,6 +3,7 @@ import { PlusIcon, Loader2Icon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTasks, type Task } from '@/hooks/use-tasks'
 import { TaskCard } from './TaskCard'
+import { TaskDetail } from './TaskDetail'
 import { TaskForm } from './TaskForm'
 
 interface EntityTaskListProps {
@@ -27,13 +28,24 @@ export function EntityTaskList({ businessId, businessName, contractId }: EntityT
   )
   const [formOpen, setFormOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
+  const [viewingTaskId, setViewingTaskId] = useState<number | null>(null)
+
+  const viewingTask = viewingTaskId === null
+    ? null
+    : tasks.find((task) => task.id === viewingTaskId) ?? null
 
   function handleAdd() {
     setEditingTask(null)
     setFormOpen(true)
   }
 
+  /** A row click opens the read-only task view, not the form. */
+  function handleOpenTask(task: Task) {
+    setViewingTaskId(task.id)
+  }
+
   function handleEdit(task: Task) {
+    setViewingTaskId(null)
     setEditingTask(task)
     setFormOpen(true)
   }
@@ -60,8 +72,15 @@ export function EntityTaskList({ businessId, businessName, contractId }: EntityT
       )}
 
       {tasks.map((task) => (
-        <TaskCard key={task.id} task={task} onEdit={handleEdit} />
+        <TaskCard key={task.id} task={task} onEdit={handleOpenTask} />
       ))}
+
+      <TaskDetail
+        task={viewingTask}
+        open={viewingTaskId !== null}
+        onOpenChange={(open) => { if (!open) setViewingTaskId(null) }}
+        onEdit={handleEdit}
+      />
 
       <TaskForm
         open={formOpen}

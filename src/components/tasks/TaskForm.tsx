@@ -19,10 +19,10 @@ import {
 import { useCreateTask, useUpdateTask, useDeleteTask } from '@/hooks/use-tasks'
 import type { Task, TaskAssignee, TaskCategory, TaskPriority, TaskStatus } from '@/hooks/use-tasks'
 import { useTaskEvents, useAddTaskEvent } from '@/hooks/use-task-events'
-import { useContracts } from '@/hooks/use-contracts'
 import { useBusinessesSimple } from '@/hooks/use-businesses'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import { companyPatch, taskCompany } from '@/lib/task-company'
 import { XIcon, ChevronsUpDownIcon, CheckIcon, Bot, UserIcon } from 'lucide-react'
 
 interface TaskFormProps {
@@ -56,7 +56,6 @@ interface FormState {
   category: TaskCategory
   priority: TaskPriority
   status: TaskStatus
-  contract_id: string
   business_id: string
   due_date: string
   completed_at: string
@@ -77,7 +76,6 @@ const DEFAULT_STATE: FormState = {
   category: 'WPA Own',
   priority: 'medium',
   status: 'todo',
-  contract_id: '',
   business_id: '',
   due_date: todayIso(),
   completed_at: '',
@@ -90,22 +88,28 @@ const DEFAULT_STATE: FormState = {
 
 export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultBusinessId, defaultBusinessName, defaultProjectId }: TaskFormProps) {
   const [form, setForm] = useState<FormState>(DEFAULT_STATE)
-  const [leadSearch, setLeadSearch] = useState('')
-  const [debouncedLeadSearch, setDebouncedLeadSearch] = useState('')
-  const [leadOpen, setLeadOpen] = useState(false)
-  // Remembers the name of the currently-selected lead so the trigger label stays
-  // correct even when the server-side search list no longer contains that row.
-  const [selectedLeadName, setSelectedLeadName] = useState<string | null>(null)
+  const [companySearch, setCompanySearch] = useState('')
+  const [debouncedCompanySearch, setDebouncedCompanySearch] = useState('')
+  const [companyOpen, setCompanyOpen] = useState(false)
+  // Remembers the name of the currently-selected company so the trigger label
+  // stays correct even when the server-side search list no longer contains it.
+  const [selectedCompanyName, setSelectedCompanyName] = useState<string | null>(null)
   const [comment, setComment] = useState('')
-  const leadRef = useRef<HTMLDivElement>(null)
-  const leadSearchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const companyRef = useRef<HTMLDivElement>(null)
+  const companySearchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const createTask = useCreateTask()
   const updateTask = useUpdateTask()
   const deleteTask = useDeleteTask()
-  const { data: clients = [] } = useContracts()
-  const { data: businesses = [], isLoading: businessesLoading } = useBusinessesSimple(debouncedLeadSearch)
+  const { data: businesses = [], isLoading: businessesLoading } = useBusinessesSimple(debouncedCompanySearch)
   const { data: events = [] } = useTaskEvents(task?.id ?? null)
   const addEvent = useAddTaskEvent()
+
+  // The company the picker opens on: the direct link, else the company behind a
+  // contract link, else the client-page default for a new task. An untouched
+  // picker is compared against this, so saving never rewrites an existing link.
+  const initialBusinessId = task
+    ? (task.business_id ?? taskCompany(task)?.id ?? null)
+    : (defaultBusinessId ?? null)
 
   const isEditing = !!task
 
@@ -123,8 +127,7 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
         category: task.category,
         priority: task.priority,
         status: task.status,
-        contract_id: task.contract_id ? String(task.contract_id) : '',
-        business_id: task.business_id ?? '',
+        business_id: initialBusinessId ?? '',
         due_date: task.due_date ?? '',
         completed_at: task.completed_at ? task.completed_at.slice(0, 10) : '',
         is_template: task.is_template ?? false,
@@ -133,39 +136,38 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
         tagInput: '',
         assigned_to: task.assigned_to ?? 'human',
       })
-      setSelectedLeadName(task.wpa_businesses?.name ?? defaultBusinessName ?? null)
+      setSelectedCompanyName(taskCompany(task)?.name ?? defaultBusinessName ?? null)
     } else {
       setForm({
         ...DEFAULT_STATE,
         due_date: todayIso(),
-        contract_id: defaultContractId ? String(defaultContractId) : '',
-        business_id: defaultBusinessId ?? '',
+        business_id: initialBusinessId ?? '',
       })
-      setSelectedLeadName(defaultBusinessId ? (defaultBusinessName ?? null) : null)
+      setSelectedCompanyName(defaultBusinessId ? (defaultBusinessName ?? null) : null)
     }
-    setLeadSearch('')
-    setLeadOpen(false)
-  }, [task, open, defaultContractId, defaultBusinessId, defaultBusinessName])
+    setCompanySearch('')
+    setCompanyOpen(false)
+  }, [task, open, defaultContractId, defaultBusinessId, defaultBusinessName, initialBusinessId])
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (leadRef.current && !leadRef.current.contains(e.target as Node)) {
-        setLeadOpen(false)
+      if (companyRef.current && !companyRef.current.contains(e.target as Node)) {
+        setCompanyOpen(false)
       }
     }
-    if (leadOpen) document.addEventListener('mousedown', handleClickOutside)
+    if (companyOpen) document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [leadOpen])
+  }, [companyOpen])
 
   useEffect(() => {
-    if (leadSearchDebounceRef.current) clearTimeout(leadSearchDebounceRef.current)
-    leadSearchDebounceRef.current = setTimeout(() => {
-      setDebouncedLeadSearch(leadSearch)
+    if (companySearchDebounceRef.current) clearTimeout(companySearchDebounceRef.current)
+    companySearchDebounceRef.current = setTimeout(() => {
+      setDebouncedCompanySearch(companySearch)
     }, 300)
     return () => {
-      if (leadSearchDebounceRef.current) clearTimeout(leadSearchDebounceRef.current)
+      if (companySearchDebounceRef.current) clearTimeout(companySearchDebounceRef.current)
     }
-  }, [leadSearch])
+  }, [companySearch])
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -180,14 +182,22 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
       ? Array.from(new Set([...form.tags, 'bobwork']))
       : form.tags.filter((t) => t !== 'bobwork')
 
+    // The picker can open on either join (a contract-only task shows the company
+    // behind its contract). companyPatch keeps an untouched picker from
+    // rewriting the row, so contract-only tasks stay contract-only on save.
+    const currentCompany = task
+      ? { business_id: task.business_id ?? null, contract_id: task.contract_id ?? null }
+      : { business_id: defaultBusinessId ?? null, contract_id: defaultContractId ?? null }
+    const company = companyPatch(currentCompany, form.business_id || null, initialBusinessId)
+
     const payload = {
       title: form.title.trim(),
       description: form.description.trim() || null,
       category: form.category,
       priority: form.priority,
       status: form.status,
-      contract_id: form.contract_id ? Number(form.contract_id) : null,
-      business_id: form.business_id || null,
+      contract_id: company.contract_id,
+      business_id: company.business_id,
       due_date: form.due_date || null,
       is_template: form.is_template,
       recurrence_rule: form.is_template ? form.recurrence_rule || null : null,
@@ -287,53 +297,29 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
-              <label className="text-sm font-medium">Status</label>
-              <Select
-                value={form.status}
-                onValueChange={(v) => {
-                  const newStatus = v as TaskStatus
-                  set('status', newStatus)
-                  if (newStatus === 'done' && !form.completed_at) {
-                    set('completed_at', todayIso())
-                  } else if (newStatus !== 'done') {
-                    set('completed_at', '')
-                  }
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATUSES.map((s) => (
-                    <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid gap-1.5">
-              <label className="text-sm font-medium">Client</label>
-              <Select
-                value={form.contract_id}
-                onValueChange={(v) => {
-                  const val = v === 'none' ? '' : v
-                  set('contract_id', val)
-                  if (val) set('business_id', '')
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="None" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">None</SelectItem>
-                  {clients.map((c) => (
-                    <SelectItem key={c.id} value={String(c.id)}>{c.wpa_businesses?.name ?? c.business_id}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="grid gap-1.5">
+            <label className="text-sm font-medium">Status</label>
+            <Select
+              value={form.status}
+              onValueChange={(v) => {
+                const newStatus = v as TaskStatus
+                set('status', newStatus)
+                if (newStatus === 'done' && !form.completed_at) {
+                  set('completed_at', todayIso())
+                } else if (newStatus !== 'done') {
+                  set('completed_at', '')
+                }
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUSES.map((s) => (
+                  <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="grid gap-1.5">
@@ -366,17 +352,17 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
             )}
           </div>
 
-          <div className="grid gap-1.5" ref={leadRef}>
-            <label className="text-sm font-medium">Lead</label>
+          <div className="grid gap-1.5" ref={companyRef}>
+            <label className="text-sm font-medium">Company</label>
             <div className="relative">
               <button
                 type="button"
                 className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/50"
-                onClick={() => { setLeadOpen(v => !v); setLeadSearch('') }}
+                onClick={() => { setCompanyOpen(v => !v); setCompanySearch('') }}
               >
                 <span className={form.business_id ? '' : 'text-muted-foreground'}>
                   {form.business_id
-                    ? (selectedLeadName
+                    ? (selectedCompanyName
                         ?? businesses.find(b => b.id === form.business_id)?.name
                         ?? defaultBusinessName
                         ?? 'Loading…')
@@ -385,14 +371,14 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
                 <ChevronsUpDownIcon className="size-4 opacity-50 shrink-0" />
               </button>
 
-              {leadOpen && (
+              {companyOpen && (
                 <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover text-popover-foreground shadow-md">
                   <div className="p-1.5 border-b">
                     <Input
                       autoFocus
-                      placeholder="Search leads…"
-                      value={leadSearch}
-                      onChange={e => setLeadSearch(e.target.value)}
+                      placeholder="Search companies…"
+                      value={companySearch}
+                      onChange={e => setCompanySearch(e.target.value)}
                       className="h-7 text-sm"
                     />
                   </div>
@@ -404,7 +390,7 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
                         <button
                           type="button"
                           className="flex w-full items-center gap-2 px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
-                          onClick={() => { set('business_id', ''); setSelectedLeadName(null); setLeadOpen(false) }}
+                          onClick={() => { set('business_id', ''); setSelectedCompanyName(null); setCompanyOpen(false) }}
                         >
                           {!form.business_id && <CheckIcon className="size-3.5" />}
                           <span className={!form.business_id ? 'ml-0' : 'ml-5'}>None</span>
@@ -416,9 +402,8 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
                             className="flex w-full items-center gap-2 px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
                             onClick={() => {
                               set('business_id', b.id)
-                              set('contract_id', '')
-                              setSelectedLeadName(b.name)
-                              setLeadOpen(false)
+                              setSelectedCompanyName(b.name)
+                              setCompanyOpen(false)
                             }}
                           >
                             {form.business_id === b.id
@@ -429,7 +414,7 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
                         ))}
                         {businesses.length === 0 && (
                           <p className="px-3 py-2 text-sm text-muted-foreground">
-                            {leadSearch ? 'No results' : 'Type to search leads'}
+                            {companySearch ? 'No results' : 'Type to search companies'}
                           </p>
                         )}
                         </>

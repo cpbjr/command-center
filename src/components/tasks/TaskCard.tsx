@@ -1,6 +1,11 @@
+import { useState } from 'react'
 import { Bot } from 'lucide-react'
 import { useUpdateTask } from '@/hooks/use-tasks'
 import type { Task, TaskStatus } from '@/hooks/use-tasks'
+import { useBusiness } from '@/hooks/use-businesses'
+import { LeadDetail } from '@/components/leads/LeadDetail'
+import { taskCompany } from '@/lib/task-company'
+import { STAGE_LABELS } from '@/lib/lifecycle'
 import { cn } from '@/lib/utils'
 
 interface TaskCardProps {
@@ -56,10 +61,21 @@ function formatDate(dateStr: string): string {
 
 export function TaskCard({ task, onEdit }: TaskCardProps) {
   const updateTask = useUpdateTask()
+  // Company sheet is owned here so a chip tap works on every surface that
+  // renders a card (board, by-client list, entity task list) without prop drilling.
+  const [companyOpen, setCompanyOpen] = useState(false)
+  const company = taskCompany(task)
+  const { data: companyRow } = useBusiness(companyOpen ? company?.id ?? null : null)
 
   function handleStatusChange(e: React.ChangeEvent<HTMLSelectElement>) {
     e.stopPropagation()
     updateTask.mutate({ id: task.id, status: e.target.value as TaskStatus })
+  }
+
+  function handleCompanyClick(e: React.MouseEvent) {
+    // A chip tap opens the company sheet, never the task.
+    e.stopPropagation()
+    setCompanyOpen(true)
   }
 
   const overdue = task.due_date && task.status !== 'done' && isOverdue(task.due_date)
@@ -113,13 +129,21 @@ export function TaskCard({ task, onEdit }: TaskCardProps) {
             </span>
           )}
 
-          {/* Client name */}
-          {task.wpa_contracts?.wpa_businesses?.name && (
+          {/* Company chip — name and stage; opens the company sheet */}
+          {company && (
             <>
               <span className="text-wpa-border text-[10px]">·</span>
-              <span className="text-[11px] italic text-text-secondary">
-                {task.wpa_contracts.wpa_businesses!.name}
-              </span>
+              <button
+                type="button"
+                onClick={handleCompanyClick}
+                className="flex items-baseline gap-1 min-w-0 max-w-[14rem] text-[11px] text-text-secondary hover:text-pine-mid hover:underline underline-offset-2 transition-colors"
+                title={`Open ${company.name}`}
+              >
+                <span className="truncate">{company.name}</span>
+                <span className="shrink-0 font-mono text-[10px] tracking-wider text-text-tertiary uppercase">
+                  {STAGE_LABELS[company.stage] ?? company.stage}
+                </span>
+              </button>
             </>
           )}
 
@@ -182,6 +206,18 @@ export function TaskCard({ task, onEdit }: TaskCardProps) {
         {task.title}
       </span>
 
+      {/* Company chip — name only on the mobile row, truncated */}
+      {company && (
+        <button
+          type="button"
+          onClick={handleCompanyClick}
+          className="shrink-0 max-w-[6.5rem] truncate text-[11px] self-center text-text-secondary active:text-pine-mid"
+          title={`Open ${company.name}`}
+        >
+          {company.name}
+        </button>
+      )}
+
       {/* Bob assignment badge */}
       {task.assigned_to === 'bob' && (
         <Bot className="h-3 w-3 shrink-0 self-center text-pine-forest" aria-label="Assigned to Bob" />
@@ -208,6 +244,13 @@ export function TaskCard({ task, onEdit }: TaskCardProps) {
     <>
       {desktopCard}
       {mobileRow}
+      {company && companyOpen && (
+        <LeadDetail
+          business={companyRow ?? null}
+          open
+          onOpenChange={setCompanyOpen}
+        />
+      )}
     </>
   )
 }
