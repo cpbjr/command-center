@@ -10,6 +10,7 @@ from pydantic import AnyHttpUrl
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from mcp_crm.dashboard import DashboardTools
 from mcp_crm.reader import CONTRACT_FIELDS
 from mcp_crm.tokens import hash_token
 
@@ -20,6 +21,8 @@ READ_SCOPE = "crm:read"
 PUBLIC_PATH = "/crm/mcp"
 NANCY_LABEL = "nancy"
 BUDDY_LABEL = "grok"
+# These tools carry their own label rule and refuse with the tool's error shape.
+TOOL_GATED = frozenset({"set_widget"})
 NANCY_TOOLS = frozenset({
     "find_contact_by_phone",
     "search",
@@ -27,6 +30,11 @@ NANCY_TOOLS = frozenset({
     "add_contact_note",
     "log_activity",
     "create_task",
+    "update_task",
+    "add_task_event",
+    "link_task",
+    "list_widgets",
+    "get_widget",
 })
 NANCY_SHAPED = frozenset({"find_contact_by_phone", "search", "create_contact"})
 WRITE_TOOLS = frozenset({
@@ -35,6 +43,9 @@ WRITE_TOOLS = frozenset({
     "log_activity",
     "create_task",
     "update_contact",
+    "update_task",
+    "add_task_event",
+    "link_task",
 })
 NANCY_KEYS = ("id", "first_name", "lifecycle_stage", "business_name")
 
@@ -84,6 +95,9 @@ def _log_call(name: str, label: str, row_id) -> None:
 
 
 def _deny(name: str, label: str) -> str | None:
+    if name in TOOL_GATED:
+        # The tool refuses every label but Buddy itself.
+        return None
     if label == NANCY_LABEL and name not in NANCY_TOOLS:
         if name == "update_contact":
             return "Only Buddy can update a contact"
@@ -159,7 +173,18 @@ def _call(reader, name: str, fn, row_id: str | int = ""):
     return result
 
 
-def build_server(store, reader, *, public_url: str) -> MCPServer:
+def _not_configured() -> dict:
+    text = "The dashboard is not configured"
+    return {"error": text, "message": text}
+
+
+def build_server(
+    store,
+    reader,
+    *,
+    public_url: str,
+    dashboard: DashboardTools | None = None,
+) -> MCPServer:
     server = MCPServer(
         name="command-center-crm",
         title="Command Center CRM",
@@ -285,6 +310,40 @@ def build_server(store, reader, *, public_url: str) -> MCPServer:
 
         return _call(reader, "create_task", run, row_id=business_id or contact_id or "")
 
+    @server.tool(description="Update a task's title, status, due date, or notes. Completed follows the app's status rule.")
+    def update_task(
+        task_id: int,
+        title: str | None = None,
+        status: str | None = None,
+        due_date: str | None = None,
+        notes: str | None = None,
+    ) -> dict:
+        fields = {}
+        for key, value in (
+            ("title", title),
+            ("status", status),
+            ("due_date", due_date),
+            ("notes", notes),
+        ):
+            if value is not None:
+                fields[key] = value
+
+        def run():
+            return reader.update_task(task_id, fields)
+
+        return _call(reader, "update_task", run, row_id=task_id)
+
+    @server.tool(description="Append a comment to a task. Kind defaults to comment. Body caps at 2000 characters.")
+    def add_task_event(task_id: int, body: str, kind: str | None = None) -> dict:
+        def run():
+            return reader.add_task_event(task_id, body, _actor(_label()), kind=kind)
+
+        return _call(reader, "add_task_event", run, row_id=task_id)
+
+    @server.tool(description="Point a task at a business. The direct link clears contract_id, matching the task form.")
+    def link_task(task_id: int, business_id: str) -> dict:
+        return _call(reader, "link_task", lambda: reader.link_task(task_id, business_id), row_id=task_id)
+
     @server.tool(description="Buddy only. Update email, name, last_name, or role. Other fields are rejected.")
     def update_contact(
         id: int,
@@ -315,6 +374,49 @@ def build_server(store, reader, *, public_url: str) -> MCPServer:
             row_id=id,
         )
 
+    @server.tool(description="List dashboard widgets with the configured user's state and position. Money rows are named, not read.")
+    def list_widgets() -> dict:
+        def run():
+            if dashboard is None:
+                return _not_configured()
+            return dashboard.list_widgets()
+
+        return _call(reader, "list_widgets", run)
+
+    @server.tool(description="Read one dashboard widget by key, with an optional date range or days. Money widgets are Buddy only.")
+    def get_widget(
+        key: str,
+        from_date: str | None = None,
+        to_date: str | None = None,
+        days: int | None = None,
+    ) -> dict:
+        def run():
+            if dashboard is None:
+                return _not_configured()
+            return dashboard.get_widget(
+                key,
+                _label(),
+                from_date=from_date,
+                to_date=to_date,
+                days=days,
+            )
+
+        return _call(reader, "get_widget", run, row_id=key)
+
+    @server.tool(description="Buddy only. Set one dashboard widget's state and position for the configured layout user.")
+    def set_widget(key: str, state: str, position: int | None = None) -> dict:
+        def run():
+            if dashboard is None:
+                return _not_configured()
+            return dashboard.set_widget(
+                key,
+                state,
+                position=position,
+                label=_label(),
+            )
+
+        return _call(reader, "set_widget", run, row_id=key)
+
     return server
 
 
@@ -343,11 +445,12 @@ def build_app(
     reader,
     *,
     public_url: str,
+    dashboard: DashboardTools | None = None,
     dns_rebinding_protection: bool = False,
     allowed_hosts: list[str] | None = None,
     allowed_origins: list[str] | None = None,
 ):
-    server = build_server(store, reader, public_url=public_url)
+    server = build_server(store, reader, public_url=public_url, dashboard=dashboard)
     if dns_rebinding_protection:
         security = TransportSecuritySettings(
             enable_dns_rebinding_protection=True,

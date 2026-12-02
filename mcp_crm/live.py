@@ -7,10 +7,13 @@ from mcp_crm.reader import (
     _blank,
     _contact_id,
     _contact_name,
+    _event_kind,
     _name_eq,
     _now,
     _result,
+    _task_id,
     clamp_limit,
+    prepare_task_update,
     require_phone,
     require_text,
     ten_digits,
@@ -32,6 +35,7 @@ CONTACTS = "wpa_contacts"
 NOTES = "wpa_contact_notes"
 ACTIVITY = "wpa_activity"
 TASKS = "wpa_tasks"
+TASK_EVENTS = "wpa_task_events"
 CONTRACTS = "wpa_contracts"
 
 BUSINESS_COLUMNS = (
@@ -443,6 +447,75 @@ class SupabaseCrmReader:
         task = _without_raw(inserted)
         return _result(task.get("id") or resolved, "Task created", task=task)
 
+    def update_task(self, task_id: int, fields: dict, now: str | None = None) -> dict:
+        payload = prepare_task_update(fields, now=now)
+        wanted = _task_id(task_id)
+        task = self._task_by_id(wanted)
+        if task is None:
+            raise ValueError("Task not found")
+        rows = _rows(
+            self.client.table(TASKS)
+            .update(dict(payload))
+            .eq("id", wanted)
+            .execute()
+        )
+        updated = _without_raw(rows[0]) if rows else {**task, **payload}
+        row_id = updated.get("id", wanted)
+        changed = ", ".join(sorted(payload))
+        return _result(row_id, f"Task {row_id} updated: {changed}", task=updated)
+
+    def add_task_event(
+        self,
+        task_id: int,
+        body: str,
+        actor: str,
+        kind: str | None = None,
+        now: str | None = None,
+    ) -> dict:
+        text = require_text(body, "Body")
+        chosen = _event_kind(kind)
+        wanted = _task_id(task_id)
+        task = self._task_by_id(wanted)
+        if task is None:
+            raise ValueError("Task not found")
+        # The app inserts task_id, body, kind, actor and lets the database
+        # default created_at (use-task-events.ts:49).
+        inserted = self._insert(TASK_EVENTS, {
+            "task_id": task.get("id", wanted),
+            "body": text,
+            "kind": chosen,
+            "actor": actor,
+        })
+        event = _without_raw(inserted)
+        return _result(event.get("id", ""), "Task event added", event=event)
+
+    def link_task(self, task_id: int, business_id: str) -> dict:
+        wanted = _task_id(task_id)
+        task = self._task_by_id(wanted)
+        if task is None:
+            raise ValueError("Task not found")
+        business = self._business_by_id(business_id)
+        if business is None:
+            raise ValueError("Business not found")
+        # companyPatch picked semantics: a direct company link drops the
+        # contract link so the task is not counted under two companies.
+        payload = {"business_id": business["id"], "contract_id": None}
+        rows = _rows(
+            self.client.table(TASKS)
+            .update(dict(payload))
+            .eq("id", wanted)
+            .execute()
+        )
+        updated = _without_raw(rows[0]) if rows else {**task, **payload}
+        row_id = updated.get("id", wanted)
+        name = business.get("name") or business["id"]
+        return _result(
+            row_id,
+            f"Task {row_id} linked to {name}",
+            task=updated,
+            business_name=name,
+        )
+
     def update_contact(self, contact_id: int, fields: dict) -> dict:
         unknown = sorted(set(fields) - set(UPDATE_FIELDS))
         if unknown:
@@ -540,6 +613,17 @@ class SupabaseCrmReader:
             .execute()
         )
         return _business_row(rows[0]) if rows else None
+
+    def _task_by_id(self, task_id):
+        wanted = _task_id(task_id)
+        rows = _rows(
+            self.client.table(TASKS)
+            .select(TASK_COLUMNS)
+            .eq("id", wanted)
+            .limit(1)
+            .execute()
+        )
+        return _without_raw(rows[0]) if rows else None
 
     def _insert(self, table: str, row: dict) -> dict:
         response = self.client.table(table).insert(dict(row)).execute()

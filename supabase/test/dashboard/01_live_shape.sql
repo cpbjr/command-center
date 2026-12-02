@@ -17,6 +17,7 @@ create table wpa.wpa_businesses (
   id text primary key,
   name text,
   lifecycle_stage wpa.lifecycle_stage not null default 'identified',
+  lead_source text,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
@@ -56,6 +57,23 @@ create table wpa.wpa_contracts (
   status text
 );
 
+-- Live shape for the D5 today widgets. Columns and status values as read from
+-- src/lib/database.types.ts and the app's task code (use-tasks.ts): the status
+-- check allows todo, in_progress, blocked, review and done. updated_at is the
+-- column the review inbox reads; the app bumps it, there is no trigger here.
+create table wpa.wpa_tasks (
+  id serial primary key,
+  title text not null,
+  status text not null default 'todo'
+    check (status in ('todo', 'in_progress', 'blocked', 'review', 'done')),
+  due_date date,
+  business_id text references wpa.wpa_businesses(id),
+  contract_id int references wpa.wpa_contracts(id),
+  is_template boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 create table books.members (
   user_id uuid primary key,
   role text,
@@ -65,13 +83,14 @@ create table books.members (
 -- Live access shape: every signed-in user gets full access to the wpa tables.
 revoke all on schema wpa, books from public;
 grant usage on schema wpa, books to authenticated;
-grant all on wpa.wpa_businesses, wpa.wpa_activity, wpa.wpa_contracts to authenticated;
+grant all on wpa.wpa_businesses, wpa.wpa_activity, wpa.wpa_contracts, wpa.wpa_tasks to authenticated;
 grant usage, select on all sequences in schema wpa to authenticated;
 grant execute on function wpa.set_updated_at() to authenticated;
 
 alter table wpa.wpa_businesses enable row level security;
 alter table wpa.wpa_activity enable row level security;
 alter table wpa.wpa_contracts enable row level security;
+alter table wpa.wpa_tasks enable row level security;
 
 create policy authenticated_full_access on wpa.wpa_businesses
   for all to authenticated using (true) with check (true);
@@ -82,6 +101,9 @@ create policy authenticated_full_access on wpa.wpa_activity
 create policy authenticated_full_access on wpa.wpa_contracts
   for all to authenticated using (true) with check (true);
 
+create policy authenticated_full_access on wpa.wpa_tasks
+  for all to authenticated using (true) with check (true);
+
 -- books.members is member-only. can_read() is security invoker, so the caller
 -- needs select and a policy that shows a member only their own row.
 alter table books.members enable row level security;
@@ -89,3 +111,143 @@ grant select on books.members to authenticated;
 
 create policy members_read_own on books.members
   for select to authenticated using (user_id = auth.uid());
+
+-- is_member() mirrors the live function and the can_read pattern: security
+-- invoker, so the caller's own row in books.members decides the answer. It is
+-- the source every live books table policy uses.
+create or replace function books.is_member()
+returns boolean
+language sql
+stable
+security invoker
+as $$
+  select exists (
+    select 1 from books.members where user_id = auth.uid()
+  );
+$$;
+
+revoke all on function books.is_member() from public;
+grant execute on function books.is_member() to authenticated;
+
+-- Live books shape for the money views. Columns as listed by Oscar on
+-- 2026-12-02. Shape only, no live data.
+create table books.transactions (
+  id uuid primary key default gen_random_uuid(),
+  "date" date,
+  description text,
+  transaction_type text,
+  notes text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  destination_account text,
+  user_id uuid,
+  recurring_expense_id uuid,
+  external_id text,
+  source_ref text,
+  source_hash text,
+  locked_at timestamptz
+);
+
+create table books.transaction_splits (
+  id uuid primary key default gen_random_uuid(),
+  transaction_id uuid,
+  account_id uuid,
+  amount numeric,
+  is_debit boolean,
+  memo text,
+  created_at timestamptz default now(),
+  reconciled boolean default false,
+  reconciliation_session_id uuid
+);
+
+create table books.accounts (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  account_type text,
+  account_subtype text,
+  balance numeric,
+  is_active boolean default true
+);
+
+grant select on books.transactions, books.transaction_splits, books.accounts
+  to authenticated;
+
+-- One member-only policy per table, exactly the live shape.
+alter table books.transactions enable row level security;
+alter table books.transaction_splits enable row level security;
+alter table books.accounts enable row level security;
+
+create policy transactions_member_all on books.transactions
+  for all to authenticated using (books.is_member());
+
+create policy transaction_splits_member_all on books.transaction_splits
+  for all to authenticated using (books.is_member());
+
+create policy accounts_member_all on books.accounts
+  for all to authenticated using (books.is_member());
+
+-- Live business tables D4b reads. Columns as read from the books app source
+-- (smallbiz-books migrations, applied to this project on 2026-11-25).
+-- invoices.status is checked against the live values: draft, sent, paid,
+-- overdue, cancelled. work_hours has no hours column: hours are the interval
+-- between start_time and end_time.
+create table books.clients (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid,
+  name text not null,
+  email text,
+  phone text,
+  address text,
+  notes text,
+  is_active boolean not null default true,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+create table books.invoices (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid,
+  invoice_number text not null,
+  client_id uuid references books.clients(id) on delete restrict,
+  status text not null default 'draft'
+    check (status in ('draft', 'sent', 'paid', 'overdue', 'cancelled')),
+  issue_date date not null default current_date,
+  due_date date,
+  subtotal numeric(12,2) not null default 0,
+  tax_rate numeric(5,2) not null default 0,
+  tax_amount numeric(12,2) not null default 0,
+  total numeric(12,2) not null default 0,
+  notes text,
+  transaction_id uuid,
+  payment_transaction_id uuid,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+create table books.work_hours (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid,
+  work_date date not null,
+  start_time timestamptz not null,
+  end_time timestamptz,
+  hourly_rate numeric(6,2) not null default 0 check (hourly_rate >= 0),
+  notes text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+grant select on books.clients, books.invoices, books.work_hours to authenticated;
+
+-- One member-only policy per table, exactly the live shape.
+alter table books.clients enable row level security;
+alter table books.invoices enable row level security;
+alter table books.work_hours enable row level security;
+
+create policy clients_member_all on books.clients
+  for all to authenticated using (books.is_member());
+
+create policy invoices_member_all on books.invoices
+  for all to authenticated using (books.is_member());
+
+create policy work_hours_member_all on books.work_hours
+  for all to authenticated using (books.is_member());

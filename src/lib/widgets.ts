@@ -3,7 +3,14 @@
 //
 // Titles, sizes, data sources and agent descriptions live in the database
 // table wpa.dashboard_widget_catalog (v2 item 5), so this file stays a key
-// list plus the default order. The page and the MCP both read the catalog.
+// list, the default order, and the map from a key to its card body.
+//
+// The card bodies are lazy so importing the registry (the layout reducer and
+// its tests do) never loads the data hooks or the Supabase client. A body is
+// fetched when its card first renders.
+
+import { lazy } from 'react'
+import type { ComponentType } from 'react'
 
 export type WidgetKey =
   | 'today_tasks'
@@ -80,3 +87,30 @@ export const DEFAULT_LAYOUT: DefaultLayoutEntry[] = [
   { key: 'overdue_invoices', state: 'hidden', position: 6 },
   { key: 'bob_activity', state: 'hidden', position: 7 },
 ]
+
+// A widget key to its card body. A key with no entry still renders: the card
+// says its data arrives in a later card. D2 wired the three CRM widgets; D3a
+// adds the two outreach widgets; D3b adds the three pipeline widgets; D4a adds
+// profit and loss, expenses and MRR; D4b adds cash and runway, revenue by
+// client, hourly rate and overdue invoices; D5 adds today's tasks, the review
+// inbox and Bob activity.
+export const WIDGET_COMPONENTS: Partial<Record<WidgetKey, ComponentType>> = {
+  today_tasks: lazy(() => import('@/components/dashboard/TodayTasksWidget')),
+  review_inbox: lazy(() => import('@/components/dashboard/ReviewInboxWidget')),
+  bob_activity: lazy(() => import('@/components/dashboard/BobActivityWidget')),
+  stage_board: lazy(() => import('@/components/dashboard/StageBoardWidget')),
+  stage_movement: lazy(() => import('@/components/dashboard/StageMovementWidget')),
+  quiet_leads: lazy(() => import('@/components/dashboard/QuietLeadsWidget')),
+  weekly_outreach: lazy(() => import('@/components/dashboard/WeeklyOutreachWidget')),
+  appointments: lazy(() => import('@/components/dashboard/AppointmentsWidget')),
+  lead_sources: lazy(() => import('@/components/dashboard/LeadSourcesWidget')),
+  sales_cycle: lazy(() => import('@/components/dashboard/SalesCycleWidget')),
+  pipeline_value: lazy(() => import('@/components/dashboard/PipelineValueWidget')),
+  pnl: lazy(() => import('@/components/dashboard/PnlWidget')),
+  expenses: lazy(() => import('@/components/dashboard/ExpensesWidget')),
+  mrr: lazy(() => import('@/components/dashboard/MrrWidget')),
+  cash_runway: lazy(() => import('@/components/dashboard/CashRunwayWidget')),
+  revenue_by_client: lazy(() => import('@/components/dashboard/RevenueByClientWidget')),
+  hourly_rate: lazy(() => import('@/components/dashboard/HourlyRateWidget')),
+  overdue_invoices: lazy(() => import('@/components/dashboard/OverdueInvoicesWidget')),
+}

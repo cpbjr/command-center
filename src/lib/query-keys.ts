@@ -16,6 +16,7 @@ export const queryKeys = {
     simpleRoot: ['businesses-simple'] as const,
     simple: (search = '') => ['businesses-simple', search] as const,
     detail: (businessId: string | null) => ['businesses', 'detail', businessId] as const,
+    value: (businessId: string | null) => ['businesses', 'value', businessId] as const,
   },
 
   discovery: {
@@ -79,6 +80,28 @@ export const queryKeys = {
     catalog: () => ['dashboard', 'catalog'] as const,
     layout: () => ['dashboard', 'layout'] as const,
     canReadBooks: () => ['dashboard', 'can-read-books'] as const,
+    stageBoard: () => ['dashboard', 'stage-board'] as const,
+    stageMovement: (from: string, to: string) =>
+      ['dashboard', 'stage-movement', from, to] as const,
+    quietLeads: (days: number) => ['dashboard', 'quiet-leads', days] as const,
+    targets: () => ['dashboard', 'targets'] as const,
+    weeklyOutreach: (from: string, to: string) =>
+      ['dashboard', 'weekly-outreach', from, to] as const,
+    appointments: (from: string, to: string) =>
+      ['dashboard', 'appointments', from, to] as const,
+    leadSources: () => ['dashboard', 'lead-sources'] as const,
+    salesCycle: () => ['dashboard', 'sales-cycle'] as const,
+    pipelineValue: () => ['dashboard', 'pipeline-value'] as const,
+    pnl: () => ['dashboard', 'pnl'] as const,
+    expenses: () => ['dashboard', 'expenses'] as const,
+    mrr: () => ['dashboard', 'mrr'] as const,
+    cashRunway: () => ['dashboard', 'cash-runway'] as const,
+    revenueByClient: () => ['dashboard', 'revenue-by-client'] as const,
+    hourlyRate: () => ['dashboard', 'hourly-rate'] as const,
+    overdueInvoices: () => ['dashboard', 'overdue-invoices'] as const,
+    todayTasks: () => ['dashboard', 'today-tasks'] as const,
+    reviewInbox: () => ['dashboard', 'review-inbox'] as const,
+    bobActivity: () => ['dashboard', 'bob-activity'] as const,
   },
 
   gbpScores: {
