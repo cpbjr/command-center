@@ -95,6 +95,10 @@ export const queryKeys = {
     pnl: () => ['dashboard', 'pnl'] as const,
     expenses: () => ['dashboard', 'expenses'] as const,
     mrr: () => ['dashboard', 'mrr'] as const,
+    cashRunway: () => ['dashboard', 'cash-runway'] as const,
+    revenueByClient: () => ['dashboard', 'revenue-by-client'] as const,
+    hourlyRate: () => ['dashboard', 'hourly-rate'] as const,
+    overdueInvoices: () => ['dashboard', 'overdue-invoices'] as const,
   },
 
   gbpScores: {

@@ -113,7 +113,9 @@ describe('WIDGET_COMPONENTS', () => {
     expect(WIDGET_COMPONENTS.stage_board).toBeTruthy()
     expect(WIDGET_COMPONENTS.stage_movement).toBeTruthy()
     expect(WIDGET_COMPONENTS.quiet_leads).toBeTruthy()
-    // D4a wired the money widgets, so cash and runway (D4b) is still a later card.
-    expect(WIDGET_COMPONENTS.cash_runway).toBeUndefined()
+    // D4b wired cash and runway, so the next unwired card (Today's tasks) is
+    // still left for a later card.
+    expect(WIDGET_COMPONENTS.cash_runway).toBeTruthy()
+    expect(WIDGET_COMPONENTS.today_tasks).toBeUndefined()
   })
 })

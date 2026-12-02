@@ -91,8 +91,9 @@ export const DEFAULT_LAYOUT: DefaultLayoutEntry[] = [
 // A widget key to its card body. A key with no entry still renders: the card
 // says its data arrives in a later card. D2 wired the three CRM widgets; D3a
 // adds the two outreach widgets; D3b adds the three pipeline widgets; D4a adds
-// profit and loss, expenses and MRR. The other keys get their bodies in later
-// cards.
+// profit and loss, expenses and MRR; D4b adds cash and runway, revenue by
+// client, hourly rate and overdue invoices. The other keys get their bodies in
+// later cards.
 export const WIDGET_COMPONENTS: Partial<Record<WidgetKey, ComponentType>> = {
   stage_board: lazy(() => import('@/components/dashboard/StageBoardWidget')),
   stage_movement: lazy(() => import('@/components/dashboard/StageMovementWidget')),
@@ -105,4 +106,8 @@ export const WIDGET_COMPONENTS: Partial<Record<WidgetKey, ComponentType>> = {
   pnl: lazy(() => import('@/components/dashboard/PnlWidget')),
   expenses: lazy(() => import('@/components/dashboard/ExpensesWidget')),
   mrr: lazy(() => import('@/components/dashboard/MrrWidget')),
+  cash_runway: lazy(() => import('@/components/dashboard/CashRunwayWidget')),
+  revenue_by_client: lazy(() => import('@/components/dashboard/RevenueByClientWidget')),
+  hourly_rate: lazy(() => import('@/components/dashboard/HourlyRateWidget')),
+  overdue_invoices: lazy(() => import('@/components/dashboard/OverdueInvoicesWidget')),
 }

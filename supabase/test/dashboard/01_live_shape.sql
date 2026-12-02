@@ -164,3 +164,69 @@ create policy transaction_splits_member_all on books.transaction_splits
 
 create policy accounts_member_all on books.accounts
   for all to authenticated using (books.is_member());
+
+-- Live business tables D4b reads. Columns as read from the books app source
+-- (smallbiz-books migrations, applied to this project on 2026-11-25).
+-- invoices.status is checked against the live values: draft, sent, paid,
+-- overdue, cancelled. work_hours has no hours column: hours are the interval
+-- between start_time and end_time.
+create table books.clients (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid,
+  name text not null,
+  email text,
+  phone text,
+  address text,
+  notes text,
+  is_active boolean not null default true,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+create table books.invoices (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid,
+  invoice_number text not null,
+  client_id uuid references books.clients(id) on delete restrict,
+  status text not null default 'draft'
+    check (status in ('draft', 'sent', 'paid', 'overdue', 'cancelled')),
+  issue_date date not null default current_date,
+  due_date date,
+  subtotal numeric(12,2) not null default 0,
+  tax_rate numeric(5,2) not null default 0,
+  tax_amount numeric(12,2) not null default 0,
+  total numeric(12,2) not null default 0,
+  notes text,
+  transaction_id uuid,
+  payment_transaction_id uuid,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+create table books.work_hours (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid,
+  work_date date not null,
+  start_time timestamptz not null,
+  end_time timestamptz,
+  hourly_rate numeric(6,2) not null default 0 check (hourly_rate >= 0),
+  notes text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+grant select on books.clients, books.invoices, books.work_hours to authenticated;
+
+-- One member-only policy per table, exactly the live shape.
+alter table books.clients enable row level security;
+alter table books.invoices enable row level security;
+alter table books.work_hours enable row level security;
+
+create policy clients_member_all on books.clients
+  for all to authenticated using (books.is_member());
+
+create policy invoices_member_all on books.invoices
+  for all to authenticated using (books.is_member());
+
+create policy work_hours_member_all on books.work_hours
+  for all to authenticated using (books.is_member());

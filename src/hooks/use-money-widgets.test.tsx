@@ -13,7 +13,15 @@ const canRead = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/supabase', () => ({ supabase: { from: db.from } }))
 vi.mock('@/hooks/use-dashboard', () => ({ useCanReadBooks: canRead }))
 
-import { useExpenses, useMrr, usePnl } from './use-money-widgets'
+import {
+  useCashRunway,
+  useExpenses,
+  useHourlyRate,
+  useMrr,
+  useOverdueInvoices,
+  usePnl,
+  useRevenueByClient,
+} from './use-money-widgets'
 
 function makeWrapper() {
   const client = new QueryClient({
@@ -64,6 +72,44 @@ describe('books gate', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(db.from).toHaveBeenCalledWith('v_mrr')
     expect(result.current.data?.mrr).toBe(750)
+  })
+
+  // All four D4b views read books, so every one of these hooks must sit idle
+  // when the books check is false.
+  it('does not read the cash and runway view while the books check is false', async () => {
+    canRead.mockReturnValue({ data: false, isLoading: false })
+    const { Wrapper } = makeWrapper()
+    const { result } = renderHook(() => useCashRunway(), { wrapper: Wrapper })
+
+    await waitFor(() => expect(result.current.fetchStatus).toBe('idle'))
+    expect(db.from).not.toHaveBeenCalled()
+  })
+
+  it('does not read the revenue by client view while the books check is false', async () => {
+    canRead.mockReturnValue({ data: false, isLoading: false })
+    const { Wrapper } = makeWrapper()
+    const { result } = renderHook(() => useRevenueByClient(), { wrapper: Wrapper })
+
+    await waitFor(() => expect(result.current.fetchStatus).toBe('idle'))
+    expect(db.from).not.toHaveBeenCalled()
+  })
+
+  it('does not read the hourly rate view while the books check is false', async () => {
+    canRead.mockReturnValue({ data: false, isLoading: false })
+    const { Wrapper } = makeWrapper()
+    const { result } = renderHook(() => useHourlyRate(), { wrapper: Wrapper })
+
+    await waitFor(() => expect(result.current.fetchStatus).toBe('idle'))
+    expect(db.from).not.toHaveBeenCalled()
+  })
+
+  it('does not read the overdue invoices view while the books check is false', async () => {
+    canRead.mockReturnValue({ data: false, isLoading: false })
+    const { Wrapper } = makeWrapper()
+    const { result } = renderHook(() => useOverdueInvoices(), { wrapper: Wrapper })
+
+    await waitFor(() => expect(result.current.fetchStatus).toBe('idle'))
+    expect(db.from).not.toHaveBeenCalled()
   })
 })
 
@@ -154,5 +200,125 @@ describe('useMrr', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data).toBeNull()
+  })
+})
+
+describe('useCashRunway', () => {
+  it('selects the view and returns its single row', async () => {
+    const select = vi.fn().mockResolvedValue({
+      data: [{ cash: 5000, burn_3mo: 200, runway_months: 25 }],
+      error: null,
+    })
+    db.from.mockReturnValue({ select })
+
+    const { client, Wrapper } = makeWrapper()
+    const { result } = renderHook(() => useCashRunway(), { wrapper: Wrapper })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(db.from).toHaveBeenCalledWith('v_cash_runway')
+    expect(select).toHaveBeenCalledWith('cash, burn_3mo, runway_months')
+    expect(result.current.data).toEqual({ cash: 5000, burn_3mo: 200, runway_months: 25 })
+    expect(client.getQueryData(['dashboard', 'cash-runway'])).toEqual(result.current.data)
+  })
+
+  it('returns null when the view has no row', async () => {
+    const select = vi.fn().mockResolvedValue({ data: [], error: null })
+    db.from.mockReturnValue({ select })
+
+    const { Wrapper } = makeWrapper()
+    const { result } = renderHook(() => useCashRunway(), { wrapper: Wrapper })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toBeNull()
+  })
+})
+
+describe('useRevenueByClient', () => {
+  it('selects the view and returns the largest revenue first', async () => {
+    const select = vi.fn().mockResolvedValue({
+      data: [
+        { client_name: 'Beta', revenue: 100 },
+        { client_name: 'Alpha', revenue: 300 },
+      ],
+      error: null,
+    })
+    db.from.mockReturnValue({ select })
+
+    const { client, Wrapper } = makeWrapper()
+    const { result } = renderHook(() => useRevenueByClient(), { wrapper: Wrapper })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(db.from).toHaveBeenCalledWith('v_revenue_by_client')
+    expect(select).toHaveBeenCalledWith('client_name, revenue')
+    expect(result.current.data?.map((row) => row.client_name)).toEqual(['Alpha', 'Beta'])
+    expect(client.getQueryData(['dashboard', 'revenue-by-client'])).toEqual(result.current.data)
+  })
+
+  it('surfaces a read error instead of an empty table', async () => {
+    const select = vi.fn().mockResolvedValue({ data: null, error: new Error('no view') })
+    db.from.mockReturnValue({ select })
+
+    const { Wrapper } = makeWrapper()
+    const { result } = renderHook(() => useRevenueByClient(), { wrapper: Wrapper })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toEqual(new Error('no view'))
+  })
+})
+
+describe('useHourlyRate', () => {
+  it('selects the view and returns its single row', async () => {
+    const select = vi.fn().mockResolvedValue({
+      data: [{ revenue: 1500, hours: 3.5, hourly_rate: 428.57 }],
+      error: null,
+    })
+    db.from.mockReturnValue({ select })
+
+    const { client, Wrapper } = makeWrapper()
+    const { result } = renderHook(() => useHourlyRate(), { wrapper: Wrapper })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(db.from).toHaveBeenCalledWith('v_hourly_rate')
+    expect(select).toHaveBeenCalledWith('revenue, hours, hourly_rate')
+    expect(result.current.data?.hourly_rate).toBe(428.57)
+    expect(client.getQueryData(['dashboard', 'hourly-rate'])).toEqual(result.current.data)
+  })
+
+  it('returns null when the view has no row', async () => {
+    const select = vi.fn().mockResolvedValue({ data: [], error: null })
+    db.from.mockReturnValue({ select })
+
+    const { Wrapper } = makeWrapper()
+    const { result } = renderHook(() => useHourlyRate(), { wrapper: Wrapper })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toBeNull()
+  })
+})
+
+describe('useOverdueInvoices', () => {
+  it('selects the view and returns the oldest due date first', async () => {
+    const select = vi.fn().mockResolvedValue({
+      data: [
+        { invoice_number: 'INV-000002', client_name: 'A', total: 150, due_date: '2026-11-10', days_overdue: 10 },
+        { invoice_number: 'INV-000001', client_name: 'A', total: 300, due_date: '2026-10-01', days_overdue: 50 },
+      ],
+      error: null,
+    })
+    db.from.mockReturnValue({ select })
+
+    const { client, Wrapper } = makeWrapper()
+    const { result } = renderHook(() => useOverdueInvoices(), { wrapper: Wrapper })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(db.from).toHaveBeenCalledWith('v_overdue_invoices')
+    expect(select).toHaveBeenCalledWith(
+      'invoice_number, client_name, total, due_date, days_overdue',
+    )
+    expect(result.current.data?.map((row) => row.invoice_number)).toEqual([
+      'INV-000001',
+      'INV-000002',
+    ])
+    expect(client.getQueryData(['dashboard', 'overdue-invoices'])).toEqual(result.current.data)
   })
 })

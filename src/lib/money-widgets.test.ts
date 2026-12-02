@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatDate,
+  formatDays,
+  formatHours,
   formatMoney,
   formatMonth,
+  formatMonths,
+  hasCashRunway,
   hasExpenses,
+  hasHourlyRate,
   hasMrr,
+  hasOverdueInvoices,
   hasPnl,
+  hasRevenueByClient,
   sortExpenseRows,
+  sortOverdueInvoiceRows,
   sortPnlRows,
+  sortRevenueByClientRows,
 } from './money-widgets'
 
 describe('formatMonth', () => {
@@ -82,5 +92,95 @@ describe('empty states', () => {
     expect(hasExpenses([])).toBe(false)
     expect(hasMrr(null)).toBe(false)
     expect(hasMrr({ mrr: 0 })).toBe(true)
+  })
+})
+
+describe('formatMonths', () => {
+  it('prints runway as one decimal place of months', () => {
+    expect(formatMonths(25)).toBe('25.0 months')
+    expect(formatMonths('2.4')).toBe('2.4 months')
+  })
+
+  it('says No data yet when there is no runway', () => {
+    expect(formatMonths(null)).toBe('No data yet')
+    expect(formatMonths(undefined)).toBe('No data yet')
+  })
+})
+
+describe('formatHours', () => {
+  it('prints logged hours to one decimal place', () => {
+    expect(formatHours(3.5)).toBe('3.5 hours')
+    expect(formatHours('0')).toBe('0.0 hours')
+  })
+
+  it('says No data yet when the value is missing', () => {
+    expect(formatHours(null)).toBe('No data yet')
+  })
+})
+
+describe('formatDays', () => {
+  it('prints whole days, singular for one', () => {
+    expect(formatDays(40)).toBe('40 days')
+    expect(formatDays(1)).toBe('1 day')
+    expect(formatDays('10')).toBe('10 days')
+  })
+
+  it('says No data yet when the value is missing', () => {
+    expect(formatDays(null)).toBe('No data yet')
+  })
+})
+
+describe('formatDate', () => {
+  it('prints an ISO date as a short date without a time zone shift', () => {
+    expect(formatDate('2026-11-22')).toBe('Nov 22, 2026')
+    expect(formatDate('2026-01-01')).toBe('Jan 1, 2026')
+  })
+
+  it('says No data yet when the date is missing', () => {
+    expect(formatDate(null)).toBe('No data yet')
+  })
+})
+
+describe('sortRevenueByClientRows', () => {
+  it('puts the largest revenue first and breaks ties by client name', () => {
+    const rows = [
+      { client_name: 'Beta', revenue: 100 },
+      { client_name: 'Alpha', revenue: 300 },
+      { client_name: 'Charlie', revenue: 100 },
+    ]
+    expect(sortRevenueByClientRows(rows).map((row) => row.client_name)).toEqual([
+      'Alpha',
+      'Beta',
+      'Charlie',
+    ])
+  })
+})
+
+describe('sortOverdueInvoiceRows', () => {
+  it('puts the oldest due date first and breaks ties by invoice number', () => {
+    const rows = [
+      { invoice_number: 'INV-000002', client_name: 'A', total: 1, due_date: '2026-11-10', days_overdue: 10 },
+      { invoice_number: 'INV-000001', client_name: 'A', total: 1, due_date: '2026-10-01', days_overdue: 50 },
+      { invoice_number: 'INV-000003', client_name: 'A', total: 1, due_date: '2026-10-01', days_overdue: 50 },
+    ]
+    expect(sortOverdueInvoiceRows(rows).map((row) => row.invoice_number)).toEqual([
+      'INV-000001',
+      'INV-000003',
+      'INV-000002',
+    ])
+  })
+})
+
+describe('D4b empty states', () => {
+  it('treats one-row views as data only when a row is present', () => {
+    expect(hasCashRunway(null)).toBe(false)
+    expect(hasCashRunway({ cash: 0, burn_3mo: 0, runway_months: null })).toBe(true)
+    expect(hasHourlyRate(null)).toBe(false)
+    expect(hasHourlyRate({ revenue: 0, hours: 0, hourly_rate: null })).toBe(true)
+  })
+
+  it('treats a zero-row table as empty', () => {
+    expect(hasRevenueByClient([])).toBe(false)
+    expect(hasOverdueInvoices([])).toBe(false)
   })
 })

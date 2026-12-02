@@ -29,6 +29,35 @@ export interface MrrRow {
   mrr: number | string | null
 }
 
+// wpa.v_cash_runway returns exactly one row.
+export interface CashRunwayRow {
+  cash: number | string | null
+  burn_3mo: number | string | null
+  runway_months: number | string | null
+}
+
+// wpa.v_revenue_by_client
+export interface RevenueByClientRow {
+  client_name: string
+  revenue: number | string | null
+}
+
+// wpa.v_hourly_rate returns exactly one row.
+export interface HourlyRateRow {
+  revenue: number | string | null
+  hours: number | string | null
+  hourly_rate: number | string | null
+}
+
+// wpa.v_overdue_invoices
+export interface OverdueInvoiceRow {
+  invoice_number: string
+  client_name: string | null
+  total: number | string | null
+  due_date: string | null
+  days_overdue: number | string | null
+}
+
 const monthFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
   month: 'short',
@@ -88,4 +117,84 @@ export function hasExpenses(rows: ExpenseRow[]): boolean {
 // A missing row means the view returned nothing, which is the empty state.
 export function hasMrr(row: MrrRow | null | undefined): row is MrrRow {
   return row !== null && row !== undefined
+}
+
+const dateFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+})
+
+// A runway in months, one decimal place. A null is the honest No data yet: the
+// view returns null when cash is not above 0 or burn is 0, never a division.
+export function formatMonths(value: number | string | null | undefined): string {
+  const amount = numericValue(value)
+  if (amount === null) return NO_DATA
+  return `${amount.toFixed(1)} months`
+}
+
+// Logged hours, one decimal place. The view sums whole intervals, so a part
+// hour is normal.
+export function formatHours(value: number | string | null | undefined): string {
+  const amount = numericValue(value)
+  if (amount === null) return NO_DATA
+  return `${amount.toFixed(1)} hours`
+}
+
+// Days overdue as whole days, with a singular for one.
+export function formatDays(value: number | string | null | undefined): string {
+  const amount = numericValue(value)
+  if (amount === null) return NO_DATA
+  const days = Math.round(amount)
+  return days === 1 ? '1 day' : `${days} days`
+}
+
+// A calendar date the view returns, formatted without a time zone shift. The
+// value is a date with no time of day, so UTC is deliberate.
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return NO_DATA
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (!match) return value
+  return dateFormat.format(
+    new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))),
+  )
+}
+
+// Largest revenue first, then client name, so a row's position does not depend
+// on the order the view happened to return.
+export function sortRevenueByClientRows(rows: RevenueByClientRow[]): RevenueByClientRow[] {
+  return [...rows].sort((a, b) => {
+    const byRevenue = (numericValue(b.revenue) ?? 0) - (numericValue(a.revenue) ?? 0)
+    if (byRevenue !== 0) return byRevenue
+    return a.client_name.localeCompare(b.client_name)
+  })
+}
+
+// Oldest due date first, then invoice number. An ISO date compares as a
+// string, so no parsing is needed.
+export function sortOverdueInvoiceRows(rows: OverdueInvoiceRow[]): OverdueInvoiceRow[] {
+  return [...rows].sort((a, b) => {
+    const byDue = (a.due_date ?? '').localeCompare(b.due_date ?? '')
+    if (byDue !== 0) return byDue
+    return a.invoice_number.localeCompare(b.invoice_number)
+  })
+}
+
+// One-row views: a row is data even when its numbers are 0, because the view
+// only returns a row for a books member. A missing row is the empty state.
+export function hasCashRunway(row: CashRunwayRow | null | undefined): row is CashRunwayRow {
+  return row !== null && row !== undefined
+}
+
+export function hasHourlyRate(row: HourlyRateRow | null | undefined): row is HourlyRateRow {
+  return row !== null && row !== undefined
+}
+
+export function hasRevenueByClient(rows: RevenueByClientRow[]): boolean {
+  return rows.length > 0
+}
+
+export function hasOverdueInvoices(rows: OverdueInvoiceRow[]): boolean {
+  return rows.length > 0
 }
