@@ -34,6 +34,9 @@ WRITE_TOOLS = {
     "log_activity",
     "create_task",
     "update_contact",
+    "update_task",
+    "add_task_event",
+    "link_task",
 }
 
 DASHBOARD_TOOLS = {"list_widgets", "get_widget", "set_widget"}
@@ -1944,5 +1947,277 @@ def test_set_widget_logs_the_label_and_key_not_the_token(caplog, monkeypatch):
     assert "row_id=stage_board" in caplog.text
     assert " at=" in caplog.text
     assert token not in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# D6c: update_task, add_task_event, link_task. The app's own write paths are
+# the source of truth: use-tasks.ts sets completed_at when status becomes done
+# and null on any other status change, use-task-events.ts defaults kind to
+# "comment" and inserts task_id, body, kind, actor, and companyPatch clears
+# contract_id when a business is picked.
+# ---------------------------------------------------------------------------
+
+TASK_WRITE_TOOLS = {"update_task", "add_task_event", "link_task"}
+
+
+def _tasks_book():
+    book = _fresh_book()
+    book.tasks = [
+        {
+            "id": 7,
+            "business_id": "biz-pine",
+            "contract_id": 12,
+            "title": "Follow up",
+            "status": "todo",
+            "due_date": None,
+            "completed_at": None,
+            "notes": "keep",
+        }
+    ]
+    book.task_events = []
+    return book
+
+
+def test_task_write_tools_are_listed_and_open_to_nancy_and_buddy_only():
+    book = _tasks_book()
+    app, raw = _tokens("nancy", "grok", "test", book=book)
+    assert TASK_WRITE_TOOLS <= ALL_TOOLS
+
+    with McpSession(app(), raw["nancy"]) as nancy:
+        changed = nancy.call("update_task", {"task_id": 7, "title": "Follow up soon"})
+        assert changed["task"]["title"] == "Follow up soon"
+        logged = nancy.call("add_task_event", {"task_id": 7, "body": "Called"})
+        assert logged["event"]["actor"] == "nancy"
+        linked = nancy.call("link_task", {"task_id": 7, "business_id": "biz-oak"})
+        assert linked["task"]["business_id"] == "biz-oak"
+
+    with McpSession(app(), raw["grok"]) as buddy:
+        changed = buddy.call("update_task", {"task_id": 7, "notes": "Buddy note"})
+        assert changed["task"]["notes"] == "Buddy note"
+
+    with McpSession(app(), raw["test"]) as other:
+        for name, arguments in (
+            ("update_task", {"task_id": 7, "title": "No"}),
+            ("add_task_event", {"task_id": 7, "body": "No"}),
+            ("link_task", {"task_id": 7, "business_id": "biz-oak"}),
+        ):
+            refused = other.call(name, arguments)
+            assert refused["message"] == f"This token cannot call {name}"
+    assert book.tasks[0]["title"] == "Follow up soon"
+    assert book.tasks[0]["notes"] == "Buddy note"
+
+
+def test_update_task_mirrors_the_app_completed_at_rule():
+    book = _tasks_book()
+    app, raw = _tokens("nancy", book=book)
+    with McpSession(app(), raw["nancy"]) as nancy:
+        done = nancy.call("update_task", {"task_id": 7, "status": "done"})
+        assert done["task"]["status"] == "done"
+        assert done["task"]["completed_at"]
+        assert done["message"]
+
+        # use-tasks.ts:117-118 clears completed_at on any non-done status.
+        reopened = nancy.call("update_task", {"task_id": 7, "status": "in_progress"})
+        assert reopened["task"]["status"] == "in_progress"
+        assert reopened["task"]["completed_at"] is None
+
+        done_again = nancy.call("update_task", {"task_id": 7, "status": "done"})
+        assert done_again["task"]["completed_at"]
+        stamped = done_again["task"]["completed_at"]
+
+        # A field-only update leaves completed_at alone.
+        titled = nancy.call("update_task", {"task_id": 7, "title": "Later still"})
+        assert titled["task"]["completed_at"] == stamped
+    assert book.tasks[0]["status"] == "done"
+    assert book.tasks[0]["title"] == "Later still"
+
+
+def test_update_task_refuses_null_empty_and_bad_values_without_writing():
+    book = _tasks_book()
+    app, raw = _tokens("nancy", book=book)
+    with McpSession(app(), raw["nancy"]) as nancy:
+        empty = nancy.call("update_task", {"task_id": 7})
+        assert empty["message"] == "No fields to update"
+        nulled = nancy.call("update_task", {"task_id": 7, "title": None})
+        assert nulled["message"] == "No fields to update"
+        blank = nancy.call("update_task", {"task_id": 7, "title": ""})
+        assert blank["message"] == "Title is required"
+        bad_status = nancy.call("update_task", {"task_id": 7, "status": "finished"})
+        assert "status must be one of" in bad_status["message"]
+        bad_date = nancy.call("update_task", {"task_id": 7, "due_date": "next week"})
+        assert "due_date" in bad_date["message"]
+        too_long = nancy.call("update_task", {"task_id": 7, "title": "x" * 2001})
+        assert "over 2000" in too_long["message"]
+        missing = nancy.call("update_task", {"task_id": 999, "status": "done"})
+        assert missing["message"] == "Task not found"
+    task = book.tasks[0]
+    assert task["status"] == "todo"
+    assert task["title"] == "Follow up"
+    assert task["due_date"] is None
+    assert task["completed_at"] is None
+
+
+def test_add_task_event_uses_the_app_default_kind_and_actor():
+    book = _tasks_book()
+    app, raw = _tokens("nancy", "grok", book=book)
+    with McpSession(app(), raw["nancy"]) as nancy:
+        added = nancy.call("add_task_event", {"task_id": 7, "body": "Called the clubhouse"})
+        event = added["event"]
+        assert event["task_id"] == 7
+        assert event["body"] == "Called the clubhouse"
+        assert event["kind"] == "comment"
+        assert event["actor"] == "nancy"
+        assert added["message"]
+        empty = nancy.call("add_task_event", {"task_id": 7, "body": ""})
+        assert empty["message"] == "Body is required"
+        too_long = nancy.call("add_task_event", {"task_id": 7, "body": "y" * 2001})
+        assert "over 2000" in too_long["message"]
+        bad_kind = nancy.call("add_task_event", {"task_id": 7, "body": "Hi", "kind": "shout"})
+        assert "kind must be one of" in bad_kind["message"]
+        missing = nancy.call("add_task_event", {"task_id": 999, "body": "Hi"})
+        assert missing["message"] == "Task not found"
+    with McpSession(app(), raw["grok"]) as buddy:
+        other = buddy.call("add_task_event", {"task_id": 7, "body": "Ran", "kind": "agent_run"})
+        assert other["event"]["actor"] == "buddy"
+        assert other["event"]["kind"] == "agent_run"
+    assert book.task_events is not None
+    assert [row["body"] for row in book.task_events] == ["Called the clubhouse", "Ran"]
+    assert [row["actor"] for row in book.task_events] == ["nancy", "buddy"]
+
+
+def test_link_task_sets_the_business_and_clears_the_contract():
+    book = _tasks_book()
+    app, raw = _tokens("nancy", book=book)
+    with McpSession(app(), raw["nancy"]) as nancy:
+        linked = nancy.call("link_task", {"task_id": 7, "business_id": "biz-oak"})
+        assert linked["task"]["business_id"] == "biz-oak"
+        assert linked["task"]["contract_id"] is None
+        assert linked["business_name"] == "Oak Hill"
+        assert "Oak Hill" in linked["message"]
+        assert "\n" not in linked["message"]
+        missing_business = nancy.call("link_task", {"task_id": 7, "business_id": "biz-nope"})
+        assert missing_business["message"] == "Business not found"
+        missing_task = nancy.call("link_task", {"task_id": 999, "business_id": "biz-pine"})
+        assert missing_task["message"] == "Task not found"
+    assert book.tasks[0]["business_id"] == "biz-oak"
+    assert book.tasks[0]["contract_id"] is None
+
+
+def test_live_task_writes_send_the_app_payloads():
+    from mcp_crm.live import TASKS, SupabaseCrmReader
+
+    tables = _live_tables()
+    tables[TASKS] = [
+        {
+            "id": 7,
+            "business_id": "biz-pine",
+            "contract_id": 12,
+            "title": "Follow up",
+            "status": "todo",
+            "due_date": None,
+            "completed_at": None,
+            "notes": "keep",
+        }
+    ]
+    client = FakeClient(tables)
+    reader = SupabaseCrmReader(client)
+
+    done = reader.update_task(7, {"status": "done"})
+    assert done["task"]["status"] == "done"
+    assert done["task"]["completed_at"]
+    update = next(
+        call for call in client.calls
+        if call.table == TASKS and any(op[0] == "update" for op in call.ops)
+    )
+    payload = next(op[1] for op in update.ops if op[0] == "update")
+    assert set(payload) == {"status", "completed_at"}
+    assert payload["completed_at"]
+
+    client.calls.clear()
+    reopened = reader.update_task(7, {"status": "todo"})
+    assert reopened["task"]["completed_at"] is None
+    update = next(
+        call for call in client.calls
+        if call.table == TASKS and any(op[0] == "update" for op in call.ops)
+    )
+    payload = next(op[1] for op in update.ops if op[0] == "update")
+    assert payload["completed_at"] is None
+
+    client.calls.clear()
+    linked = reader.link_task(7, "biz-oak")
+    assert linked["task"]["business_id"] == "biz-oak"
+    assert linked["task"]["contract_id"] is None
+    assert linked["business_name"] == "Oak Hill"
+    update = next(
+        call for call in client.calls
+        if call.table == TASKS and any(op[0] == "update" for op in call.ops)
+    )
+    payload = next(op[1] for op in update.ops if op[0] == "update")
+    assert payload == {"business_id": "biz-oak", "contract_id": None}
+
+    client.calls.clear()
+    added = reader.add_task_event(7, "Called", "nancy")
+    assert added["event"]["kind"] == "comment"
+    assert added["event"]["actor"] == "nancy"
+    insert = next(call for call in client.calls if any(op[0] == "insert" for op in call.ops))
+    assert insert.table == "wpa_task_events"
+    body = next(op[1] for op in insert.ops if op[0] == "insert")
+    assert body == {"task_id": 7, "body": "Called", "kind": "comment", "actor": "nancy"}
+
+    client.calls.clear()
+    for attempt in (
+        lambda: reader.update_task(999, {"status": "done"}),
+        lambda: reader.add_task_event(999, "Hi", "nancy"),
+        lambda: reader.link_task(999, "biz-oak"),
+    ):
+        try:
+            attempt()
+        except ValueError as exc:
+            assert str(exc) == "Task not found"
+        else:
+            raise AssertionError("an unknown task should fail")
+    try:
+        reader.link_task(7, "biz-nope")
+    except ValueError as exc:
+        assert str(exc) == "Business not found"
+    else:
+        raise AssertionError("an unknown business should fail")
+    assert not any(
+        op[0] in ("update", "insert") for call in client.calls for op in call.ops
+    )
+
+    client.calls.clear()
+    try:
+        reader.update_task(7, {"due_date": "not a date"})
+    except ValueError as exc:
+        assert "due_date" in str(exc)
+    else:
+        raise AssertionError("a bad due_date should fail")
+    assert not any(op[0] == "update" for call in client.calls for op in call.ops)
+
+
+def test_task_write_failures_return_an_error_result_not_a_crash():
+    class BoomReader(CrmReader):
+        def update_task(self, *args, **kwargs):
+            raise RuntimeError("update failed")
+
+        def add_task_event(self, *args, **kwargs):
+            raise RuntimeError("event failed")
+
+        def link_task(self, *args, **kwargs):
+            raise RuntimeError("link failed")
+
+    store = MemoryTokenStore()
+    token, _record = store.mint(SUBJECT, "nancy")
+    app = build_app(store, BoomReader(_tasks_book()), public_url=PUBLIC_URL)
+    with McpSession(app, token) as nancy:
+        failed = nancy.call("update_task", {"task_id": 7, "title": "Later"})
+        event_failed = nancy.call("add_task_event", {"task_id": 7, "body": "Hi"})
+        link_failed = nancy.call("link_task", {"task_id": 7, "business_id": "biz-oak"})
+    assert failed["message"] == "update failed"
+    assert event_failed["message"] == "event failed"
+    assert link_failed["message"] == "link failed"
+    for result in (failed, event_failed, link_failed):
+        assert "Error executing tool" not in result["message"]
 
 

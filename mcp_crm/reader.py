@@ -1,10 +1,15 @@
 """In-memory CRM reads and writes. Tests pass a fake book. No network client."""
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 DEFAULT_LIMIT = 25
 MAX_LIMIT = 50
 MAX_TEXT = 2000
+
+TASK_STATUSES = ("todo", "in_progress", "blocked", "review", "done")
+TASK_EVENT_KINDS = ("comment", "status_change", "assignment", "agent_run")
+DEFAULT_EVENT_KIND = "comment"
+TASK_UPDATE_FIELDS = ("title", "status", "due_date", "notes")
 
 PHONE_ERROR = "Phone must be +1 and ten digits"
 NEW_NUMBER_NEEDS_BUSINESS = "A new number needs a business_name"
@@ -29,6 +34,7 @@ class Book:
     activity: list
     tasks: list
     contracts: list | None = None
+    task_events: list | None = None
 
 
 def clamp_limit(limit: int | None) -> int:
@@ -111,6 +117,66 @@ def require_text(value, label: str) -> str:
     if len(value) > MAX_TEXT:
         raise ValueError(f"{label} is over 2000 characters")
     return value
+
+
+def _task_id(value):
+    if isinstance(value, bool):
+        raise TypeError("task id must be a number")
+    if isinstance(value, int):
+        return value
+    text = str(value).strip()
+    if text.isdigit():
+        return int(text)
+    return text
+
+
+def _due_date(value) -> str:
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    try:
+        return date.fromisoformat(str(value).strip()).isoformat()
+    except ValueError:
+        raise ValueError("due_date must be a date like 2026-11-30") from None
+
+
+def prepare_task_update(fields: dict, now: str | None = None) -> dict:
+    """The payload useUpdateTask sends: validated fields plus the completed_at rule.
+
+    use-tasks.ts:115 sets completed_at when status becomes done and :118 clears
+    it on any other status. A field-only update leaves completed_at alone.
+    """
+    unknown = sorted(set(fields) - set(TASK_UPDATE_FIELDS))
+    if unknown:
+        raise ValueError(f"Cannot update {', '.join(unknown)}")
+    if not fields:
+        raise ValueError("No fields to update")
+    payload = dict(fields)
+    if "title" in payload:
+        payload["title"] = require_text(payload["title"], "Title")
+    if "notes" in payload:
+        payload["notes"] = require_text(payload["notes"], "Notes")
+    if "status" in payload:
+        if payload["status"] not in TASK_STATUSES:
+            allowed = ", ".join(TASK_STATUSES)
+            raise ValueError(f"status must be one of {allowed}")
+    if "due_date" in payload:
+        payload["due_date"] = _due_date(payload["due_date"])
+    if "status" in payload:
+        if payload["status"] == "done":
+            payload["completed_at"] = now or _now()
+        else:
+            payload["completed_at"] = None
+    return payload
+
+
+def _event_kind(kind: str | None) -> str:
+    chosen = kind or DEFAULT_EVENT_KIND
+    if chosen not in TASK_EVENT_KINDS:
+        allowed = ", ".join(TASK_EVENT_KINDS)
+        raise ValueError(f"kind must be one of {allowed}")
+    return chosen
 
 
 def _name_eq(left, right) -> bool:
@@ -381,6 +447,58 @@ class CrmReader:
         self.book.tasks.append(row)
         return _result(row["id"], "Task created", task=row)
 
+    def update_task(self, task_id: int, fields: dict, now: str | None = None) -> dict:
+        payload = prepare_task_update(fields, now=now)
+        task = self._find_task(task_id)
+        if task is None:
+            raise ValueError("Task not found")
+        task.update(payload)
+        changed = ", ".join(sorted(payload))
+        return _result(task["id"], f"Task {task['id']} updated: {changed}", task=task)
+
+    def add_task_event(
+        self,
+        task_id: int,
+        body: str,
+        actor: str,
+        kind: str | None = None,
+        now: str | None = None,
+    ) -> dict:
+        text = require_text(body, "Body")
+        chosen = _event_kind(kind)
+        task = self._find_task(task_id)
+        if task is None:
+            raise ValueError("Task not found")
+        if self.book.task_events is None:
+            self.book.task_events = []
+        row = {
+            "id": self._next_number(self.book.task_events),
+            "task_id": task["id"],
+            "body": text,
+            "kind": chosen,
+            "actor": actor,
+            "created_at": now or _now(),
+        }
+        self.book.task_events.append(row)
+        return _result(row["id"], "Task event added", event=row)
+
+    def link_task(self, task_id: int, business_id: str) -> dict:
+        task = self._find_task(task_id)
+        if task is None:
+            raise ValueError("Task not found")
+        business = self._find_business(business_id)
+        if business is None:
+            raise ValueError("Business not found")
+        task["business_id"] = business["id"]
+        task["contract_id"] = None
+        name = business.get("name") or business["id"]
+        return _result(
+            task["id"],
+            f"Task {task['id']} linked to {name}",
+            task=task,
+            business_name=name,
+        )
+
     def update_contact(self, contact_id: int, fields: dict) -> dict:
         unknown = sorted(set(fields) - set(UPDATE_FIELDS))
         if unknown:
@@ -494,6 +612,13 @@ class CrmReader:
 
     def _find_business(self, business_id):
         return next((row for row in self.book.businesses if row.get("id") == business_id), None)
+
+    def _find_task(self, task_id):
+        wanted = _task_id(task_id)
+        return next(
+            (row for row in self.book.tasks if _task_id(row.get("id")) == wanted),
+            None,
+        )
 
     def _next_number(self, rows: list) -> int:
         nums = []

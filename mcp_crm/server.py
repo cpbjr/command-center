@@ -30,6 +30,9 @@ NANCY_TOOLS = frozenset({
     "add_contact_note",
     "log_activity",
     "create_task",
+    "update_task",
+    "add_task_event",
+    "link_task",
     "list_widgets",
     "get_widget",
 })
@@ -40,6 +43,9 @@ WRITE_TOOLS = frozenset({
     "log_activity",
     "create_task",
     "update_contact",
+    "update_task",
+    "add_task_event",
+    "link_task",
 })
 NANCY_KEYS = ("id", "first_name", "lifecycle_stage", "business_name")
 
@@ -303,6 +309,40 @@ def build_server(
             )
 
         return _call(reader, "create_task", run, row_id=business_id or contact_id or "")
+
+    @server.tool(description="Update a task's title, status, due date, or notes. Completed follows the app's status rule.")
+    def update_task(
+        task_id: int,
+        title: str | None = None,
+        status: str | None = None,
+        due_date: str | None = None,
+        notes: str | None = None,
+    ) -> dict:
+        fields = {}
+        for key, value in (
+            ("title", title),
+            ("status", status),
+            ("due_date", due_date),
+            ("notes", notes),
+        ):
+            if value is not None:
+                fields[key] = value
+
+        def run():
+            return reader.update_task(task_id, fields)
+
+        return _call(reader, "update_task", run, row_id=task_id)
+
+    @server.tool(description="Append a comment to a task. Kind defaults to comment. Body caps at 2000 characters.")
+    def add_task_event(task_id: int, body: str, kind: str | None = None) -> dict:
+        def run():
+            return reader.add_task_event(task_id, body, _actor(_label()), kind=kind)
+
+        return _call(reader, "add_task_event", run, row_id=task_id)
+
+    @server.tool(description="Point a task at a business. The direct link clears contract_id, matching the task form.")
+    def link_task(task_id: int, business_id: str) -> dict:
+        return _call(reader, "link_task", lambda: reader.link_task(task_id, business_id), row_id=task_id)
 
     @server.tool(description="Buddy only. Update email, name, last_name, or role. Other fields are rejected.")
     def update_contact(
