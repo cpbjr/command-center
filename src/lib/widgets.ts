@@ -1,0 +1,82 @@
+// The dashboard widget registry: keys, states, row shapes, and the default
+// layout for a user with no saved rows.
+//
+// Titles, sizes, data sources and agent descriptions live in the database
+// table wpa.dashboard_widget_catalog (v2 item 5), so this file stays a key
+// list plus the default order. The page and the MCP both read the catalog.
+
+export type WidgetKey =
+  | 'today_tasks'
+  | 'review_inbox'
+  | 'stage_board'
+  | 'weekly_outreach'
+  | 'appointments'
+  | 'quiet_leads'
+  | 'stage_movement'
+  | 'mrr'
+  | 'pnl'
+  | 'cash_runway'
+  | 'lead_sources'
+  | 'sales_cycle'
+  | 'pipeline_value'
+  | 'expenses'
+  | 'revenue_by_client'
+  | 'hourly_rate'
+  | 'overdue_invoices'
+  | 'bob_activity'
+
+export type WidgetState = 'shown' | 'hidden' | 'removed'
+
+// wpa.dashboard_widget_catalog as the wpa client reads it. These tables are not
+// in database.types.ts yet, so the row shapes are written by hand.
+export interface DashboardWidgetCatalogRow {
+  widget_key: string
+  title: string
+  size: string
+  source: string
+  agent_description: string
+  requires_books: boolean
+}
+
+// wpa.dashboard_widgets as the wpa client reads it. user_id comes from the
+// column default auth.uid(), so the client never sends it.
+export interface DashboardWidgetRow {
+  user_id: string
+  widget_key: string
+  state: WidgetState
+  position: number
+  updated_at: string
+}
+
+// The fields the layout logic needs from a saved row. buildLayout and the
+// optimistic cache use this narrower shape.
+export type SavedLayoutRow = Pick<DashboardWidgetRow, 'widget_key' | 'state' | 'position'>
+
+export interface DefaultLayoutEntry {
+  key: WidgetKey
+  state: WidgetState
+  position: number
+}
+
+// A first visit gets this: ten shown in reading order, eight in the tray
+// (hidden, not removed) so they are one click from the board.
+export const DEFAULT_LAYOUT: DefaultLayoutEntry[] = [
+  { key: 'today_tasks', state: 'shown', position: 0 },
+  { key: 'review_inbox', state: 'shown', position: 1 },
+  { key: 'stage_board', state: 'shown', position: 2 },
+  { key: 'weekly_outreach', state: 'shown', position: 3 },
+  { key: 'appointments', state: 'shown', position: 4 },
+  { key: 'quiet_leads', state: 'shown', position: 5 },
+  { key: 'stage_movement', state: 'shown', position: 6 },
+  { key: 'mrr', state: 'shown', position: 7 },
+  { key: 'pnl', state: 'shown', position: 8 },
+  { key: 'cash_runway', state: 'shown', position: 9 },
+  { key: 'lead_sources', state: 'hidden', position: 0 },
+  { key: 'sales_cycle', state: 'hidden', position: 1 },
+  { key: 'pipeline_value', state: 'hidden', position: 2 },
+  { key: 'expenses', state: 'hidden', position: 3 },
+  { key: 'revenue_by_client', state: 'hidden', position: 4 },
+  { key: 'hourly_rate', state: 'hidden', position: 5 },
+  { key: 'overdue_invoices', state: 'hidden', position: 6 },
+  { key: 'bob_activity', state: 'hidden', position: 7 },
+]

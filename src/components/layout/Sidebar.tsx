@@ -7,11 +7,13 @@ import {
   FolderKanban,
   Telescope,
   FileText,
+  LayoutDashboard,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Separator } from "@/components/ui/separator"
 
 const topNav = [
+  { to: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
   { to: "/discovery", icon: Telescope, label: "Discovery" },
   { to: "/", icon: Target, label: "Leads" },
   { to: "/clients", icon: Users, label: "Clients" },

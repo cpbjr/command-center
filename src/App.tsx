@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { AuthGate } from "@/components/auth/AuthGate"
 import AppShell from "@/components/layout/AppShell"
 import LeadsPage from "@/pages/LeadsPage"
+import DashboardPage from "@/pages/DashboardPage"
 import ClientsPage from "@/pages/ClientsPage"
 import TasksPage from "@/pages/TasksPage"
 import CostsPage from "@/pages/CostsPage"
@@ -27,6 +28,7 @@ export default function App() {
         <Routes>
           <Route element={<AppShell />}>
             <Route index element={<LeadsPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/clients" element={<ClientsPage />} />
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/costs" element={<CostsPage />} />
