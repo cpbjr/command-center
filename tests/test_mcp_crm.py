@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
+from mcp_crm.dashboard import MONEY_REFUSAL, USER_ENV, DashboardTools
 from mcp_crm.reader import Book, CrmReader, to_e164
 from mcp_crm.server import build_app, build_server
 from mcp_crm.tokens import MemoryTokenStore
@@ -35,7 +36,9 @@ WRITE_TOOLS = {
     "update_contact",
 }
 
-ALL_TOOLS = READ_TOOLS | WRITE_TOOLS
+DASHBOARD_TOOLS = {"list_widgets", "get_widget"}
+
+ALL_TOOLS = READ_TOOLS | WRITE_TOOLS | DASHBOARD_TOOLS
 
 WRITE_WORDS = (
     "create",
@@ -1416,4 +1419,309 @@ def test_to_e164_rejects_nonempty_text_with_no_digits():
     assert to_e164(None) == ""
     assert to_e164("") == ""
     assert to_e164("(208) 938-0025") == "+12089380025"
+
+
+# ---------------------------------------------------------------------------
+# D6a: dashboard tools. The money gate lives in the tool, because the MCP runs
+# on the service role and no row security applies to it.
+# ---------------------------------------------------------------------------
+
+DASHBOARD_USER = "11111111-2222-3333-4444-555555555555"
+
+DASHBOARD_CATALOG_ROWS = [
+    {
+        "widget_key": "appointments",
+        "title": "Appointments booked",
+        "size": "medium",
+        "source": "wpa.f_appointments",
+        "agent_description": "Appointments booked per week against target.",
+        "requires_books": False,
+    },
+    {
+        "widget_key": "cash_runway",
+        "title": "Cash and runway",
+        "size": "medium",
+        "source": "wpa.v_cash_runway",
+        "agent_description": "Business checking cash, burn and runway.",
+        "requires_books": True,
+    },
+    {
+        "widget_key": "quiet_leads",
+        "title": "Quiet leads",
+        "size": "medium",
+        "source": "wpa.f_quiet_leads",
+        "agent_description": "Leads with no touch inside the chosen days.",
+        "requires_books": False,
+    },
+    {
+        "widget_key": "stage_board",
+        "title": "Stage board",
+        "size": "large",
+        "source": "wpa.v_stage_board",
+        "agent_description": "Companies grouped by lifecycle stage.",
+        "requires_books": False,
+    },
+    {
+        "widget_key": "stage_movement",
+        "title": "Stage movement",
+        "size": "medium",
+        "source": "wpa.f_stage_movement",
+        "agent_description": "Companies that changed stage in the range.",
+        "requires_books": False,
+    },
+    {
+        "widget_key": "weekly_outreach",
+        "title": "Weekly outreach",
+        "size": "medium",
+        "source": "wpa.f_weekly_outreach",
+        "agent_description": "First touches and total touches per week.",
+        "requires_books": False,
+    },
+]
+
+DASHBOARD_VIEW_ROWS = {
+    "v_cash_runway": [{"cash": 5000, "burn_3mo": 200, "runway_months": 25}],
+    "v_stage_board": [{"lifecycle_stage": "lead", "businesses": 2}],
+}
+
+
+class _DashResult:
+    def __init__(self, data):
+        self.data = data
+
+
+class FakeDashboardQuery:
+    """Fluent stand-in for a schema-scoped select. No network."""
+
+    def __init__(self, client, table):
+        self.client = client
+        self.table = table
+        self.ops = []
+        self._limit = None
+
+    def select(self, columns="*"):
+        self.ops.append(("select", columns))
+        return self
+
+    def eq(self, column, value):
+        self.ops.append(("eq", column, value))
+        return self
+
+    def order(self, column, desc=False):
+        self.ops.append(("order", column, desc))
+        return self
+
+    def limit(self, count):
+        self._limit = count
+        return self
+
+    def _rows(self):
+        rows = [dict(row) for row in self.client.tables.get(self.table, [])]
+        for op in self.ops:
+            if op[0] == "eq":
+                rows = [row for row in rows if row.get(op[1]) == op[2]]
+            elif op[0] == "order":
+                rows.sort(key=lambda row: row.get(op[1]) or "", reverse=bool(op[2]))
+        if self._limit is not None:
+            rows = rows[: self._limit]
+        return rows
+
+    def execute(self):
+        self.client.queries.append(self)
+        return _DashResult(self._rows())
+
+
+class FakeDashboardRpc:
+    def __init__(self, client, name):
+        self.client = client
+        self.name = name
+
+    def execute(self):
+        return _DashResult([{"source": self.name}])
+
+
+class FakeDashboardClient:
+    """Catalog, layout, views and rpc in memory. Records what was read."""
+
+    def __init__(self, layout=None):
+        self.tables = {
+            "dashboard_widget_catalog": [dict(row) for row in DASHBOARD_CATALOG_ROWS],
+            "dashboard_widgets": [dict(row) for row in (layout or [])],
+        }
+        for name, rows in DASHBOARD_VIEW_ROWS.items():
+            self.tables[name] = [dict(row) for row in rows]
+        self.queries = []
+        self.rpcs = []
+
+    def table(self, name):
+        return FakeDashboardQuery(self, name)
+
+    def rpc(self, name, params=None):
+        self.rpcs.append((name, dict(params or {})))
+        return FakeDashboardRpc(self, name)
+
+    def figure_reads(self):
+        return [
+            query.table
+            for query in self.queries
+            if query.table not in ("dashboard_widget_catalog", "dashboard_widgets")
+        ]
+
+
+def _dashboard_session(label, monkeypatch, *, user_id=DASHBOARD_USER, client=None):
+    if user_id is None:
+        monkeypatch.delenv(USER_ENV, raising=False)
+    else:
+        monkeypatch.setenv(USER_ENV, user_id)
+    store = MemoryTokenStore()
+    token, _record = store.mint(SUBJECT, label)
+    chosen = client if client is not None else FakeDashboardClient()
+    app = build_app(
+        store,
+        _reader(),
+        public_url=PUBLIC_URL,
+        dashboard=DashboardTools(chosen),
+    )
+    return app, token, chosen
+
+
+@pytest.mark.parametrize("label", ["nancy", "test", "env"])
+def test_money_widget_is_refused_for_every_non_buddy_label(label, monkeypatch):
+    app, token, client = _dashboard_session(label, monkeypatch)
+    with McpSession(app, token) as session:
+        result = session.call("get_widget", {"key": "cash_runway"})
+    assert result["error"] == MONEY_REFUSAL
+    assert result["message"] == MONEY_REFUSAL
+    assert "rows" not in result
+    # The catalog is read only to name the card. The figures are never read.
+    assert client.figure_reads() == []
+    assert [query.table for query in client.queries] == ["dashboard_widget_catalog"]
+
+
+def test_grok_reads_the_same_money_widget(monkeypatch):
+    app, token, client = _dashboard_session("grok", monkeypatch)
+    with McpSession(app, token) as session:
+        result = session.call("get_widget", {"key": "cash_runway"})
+    assert "error" not in result
+    assert result["widget"] == "cash_runway"
+    assert result["requires_books"] is True
+    assert result["rows"] == DASHBOARD_VIEW_ROWS["v_cash_runway"]
+    assert result["message"]
+    assert client.figure_reads() == ["v_cash_runway"]
+
+
+@pytest.mark.parametrize("label", ["nancy", "grok", "test"])
+def test_a_non_money_widget_is_open_to_any_label(label, monkeypatch):
+    app, token, client = _dashboard_session(label, monkeypatch)
+    with McpSession(app, token) as session:
+        result = session.call("get_widget", {"key": "stage_board"})
+    assert "error" not in result
+    assert result["rows"] == DASHBOARD_VIEW_ROWS["v_stage_board"]
+    assert client.figure_reads() == ["v_stage_board"]
+
+
+def test_list_widgets_uses_the_env_user_and_shows_missing_rows(monkeypatch):
+    layout = [
+        {
+            "user_id": DASHBOARD_USER,
+            "widget_key": "stage_board",
+            "state": "hidden",
+            "position": 3,
+        },
+        {
+            "user_id": "99999999-9999-9999-9999-999999999999",
+            "widget_key": "cash_runway",
+            "state": "removed",
+            "position": 0,
+        },
+    ]
+    app, token, client = _dashboard_session(
+        "nancy", monkeypatch, client=FakeDashboardClient(layout=layout)
+    )
+    with McpSession(app, token) as session:
+        result = session.call("list_widgets")
+
+    assert result["message"]
+    widgets = {row["key"]: row for row in result["widgets"]}
+    assert set(widgets) == {row["widget_key"] for row in DASHBOARD_CATALOG_ROWS}
+
+    assert widgets["stage_board"]["state"] == "hidden"
+    assert widgets["stage_board"]["position"] == 3
+    assert widgets["stage_board"]["requires_books"] is False
+    assert widgets["stage_board"]["title"] == "Stage board"
+
+    # No layout row for this user: shown by default, and the other user's
+    # removed row for cash_runway does not apply.
+    assert widgets["cash_runway"]["state"] == "shown"
+    assert widgets["cash_runway"]["position"] is None
+    assert widgets["cash_runway"]["requires_books"] is True
+
+    layout_queries = [query for query in client.queries if query.table == "dashboard_widgets"]
+    assert layout_queries
+    assert ("eq", "user_id", DASHBOARD_USER) in layout_queries[0].ops
+    catalog_queries = [
+        query for query in client.queries if query.table == "dashboard_widget_catalog"
+    ]
+    assert catalog_queries
+    assert ("order", "widget_key", False) in catalog_queries[0].ops
+
+
+def test_list_widgets_errors_when_the_user_env_is_missing(monkeypatch):
+    app, token, client = _dashboard_session("grok", monkeypatch, user_id=None)
+    with McpSession(app, token) as session:
+        result = session.call("list_widgets")
+    assert "error" in result
+    assert USER_ENV in result["error"]
+    assert "widgets" not in result
+    assert client.queries == []
+
+
+def test_get_widget_rejects_an_unknown_key(monkeypatch):
+    app, token, client = _dashboard_session("grok", monkeypatch)
+    with McpSession(app, token) as session:
+        result = session.call("get_widget", {"key": "no_such_widget"})
+    assert "error" in result
+    assert "no_such_widget" in result["error"]
+    assert "rows" not in result
+    assert client.figure_reads() == []
+
+
+def test_get_widget_calls_functions_with_the_planned_arguments(monkeypatch):
+    from datetime import date, datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    app, token, client = _dashboard_session("grok", monkeypatch)
+    with McpSession(app, token) as session:
+        session.call("get_widget", {"key": "quiet_leads"})
+        session.call("get_widget", {"key": "quiet_leads", "days": 7})
+        session.call("get_widget", {"key": "stage_movement"})
+        session.call("get_widget", {"key": "weekly_outreach"})
+        session.call(
+            "get_widget",
+            {"key": "appointments", "from_date": "2026-10-05", "to_date": "2026-11-30"},
+        )
+
+    quiet = [params for name, params in client.rpcs if name == "f_quiet_leads"]
+    assert quiet == [{"days": 14}, {"days": 7}]
+
+    movement = [params for name, params in client.rpcs if name == "f_stage_movement"]
+    assert len(movement) == 1
+    assert set(movement[0]) == {"from_ts", "to_ts"}
+    span = datetime.fromisoformat(movement[0]["to_ts"]) - datetime.fromisoformat(
+        movement[0]["from_ts"]
+    )
+    assert timedelta(days=29) <= span <= timedelta(days=31)
+
+    weekly = [params for name, params in client.rpcs if name == "f_weekly_outreach"]
+    assert len(weekly) == 1
+    assert set(weekly[0]) == {"from_date", "to_date"}
+    denver_today = datetime.now(ZoneInfo("America/Denver")).date()
+    assert date.fromisoformat(weekly[0]["to_date"]) == denver_today
+    start = date.fromisoformat(weekly[0]["from_date"])
+    assert start.weekday() == 0
+    assert (date.fromisoformat(weekly[0]["to_date"]) - start).days == 49 + denver_today.weekday()
+
+    appointments = [params for name, params in client.rpcs if name == "f_appointments"]
+    assert appointments == [{"from_date": "2026-10-05", "to_date": "2026-11-30"}]
+
 

@@ -6,6 +6,7 @@ try:
 except ImportError:
     uvicorn = None
 
+from mcp_crm.dashboard import DashboardTools
 from mcp_crm.live import SupabaseCrmReader
 from mcp_crm.server import build_app
 from mcp_crm.tokens import StaticTokenStore, SupabaseTokenStore
@@ -53,6 +54,7 @@ def main() -> int:
         store,
         SupabaseCrmReader(client),
         public_url=public_url,
+        dashboard=DashboardTools(client),
     )
     if uvicorn is None:
         raise SystemExit("uvicorn is not installed")

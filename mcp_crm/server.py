@@ -10,6 +10,7 @@ from pydantic import AnyHttpUrl
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from mcp_crm.dashboard import DashboardTools
 from mcp_crm.reader import CONTRACT_FIELDS
 from mcp_crm.tokens import hash_token
 
@@ -27,6 +28,8 @@ NANCY_TOOLS = frozenset({
     "add_contact_note",
     "log_activity",
     "create_task",
+    "list_widgets",
+    "get_widget",
 })
 NANCY_SHAPED = frozenset({"find_contact_by_phone", "search", "create_contact"})
 WRITE_TOOLS = frozenset({
@@ -159,7 +162,18 @@ def _call(reader, name: str, fn, row_id: str | int = ""):
     return result
 
 
-def build_server(store, reader, *, public_url: str) -> MCPServer:
+def _not_configured() -> dict:
+    text = "The dashboard is not configured"
+    return {"error": text, "message": text}
+
+
+def build_server(
+    store,
+    reader,
+    *,
+    public_url: str,
+    dashboard: DashboardTools | None = None,
+) -> MCPServer:
     server = MCPServer(
         name="command-center-crm",
         title="Command Center CRM",
@@ -315,6 +329,35 @@ def build_server(store, reader, *, public_url: str) -> MCPServer:
             row_id=id,
         )
 
+    @server.tool(description="List dashboard widgets with the configured user's state and position. Money rows are named, not read.")
+    def list_widgets() -> dict:
+        def run():
+            if dashboard is None:
+                return _not_configured()
+            return dashboard.list_widgets()
+
+        return _call(reader, "list_widgets", run)
+
+    @server.tool(description="Read one dashboard widget by key, with an optional date range or days. Money widgets are Buddy only.")
+    def get_widget(
+        key: str,
+        from_date: str | None = None,
+        to_date: str | None = None,
+        days: int | None = None,
+    ) -> dict:
+        def run():
+            if dashboard is None:
+                return _not_configured()
+            return dashboard.get_widget(
+                key,
+                _label(),
+                from_date=from_date,
+                to_date=to_date,
+                days=days,
+            )
+
+        return _call(reader, "get_widget", run, row_id=key)
+
     return server
 
 
@@ -343,11 +386,12 @@ def build_app(
     reader,
     *,
     public_url: str,
+    dashboard: DashboardTools | None = None,
     dns_rebinding_protection: bool = False,
     allowed_hosts: list[str] | None = None,
     allowed_origins: list[str] | None = None,
 ):
-    server = build_server(store, reader, public_url=public_url)
+    server = build_server(store, reader, public_url=public_url, dashboard=dashboard)
     if dns_rebinding_protection:
         security = TransportSecuritySettings(
             enable_dns_rebinding_protection=True,

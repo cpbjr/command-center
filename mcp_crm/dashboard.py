@@ -1,0 +1,185 @@
+"""Dashboard widget tools. The client is already scoped to schema wpa.
+
+The MCP runs on the service role, so row security never applies to these calls.
+The money gate therefore lives here: a catalog row with requires_books true is
+read only for the Buddy label. Every other label is refused with an error, never
+zeros and never an empty success. The catalog is still read for every label so
+list_widgets can name every card without reading a figure.
+"""
+import os
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+MONEY_LABEL = "grok"
+MONEY_REFUSAL = "Only Buddy can read money widgets"
+USER_ENV = "MCP_DASHBOARD_USER_ID"
+
+CATALOG = "dashboard_widget_catalog"
+LAYOUT = "dashboard_widgets"
+CATALOG_COLUMNS = "widget_key,title,size,source,agent_description,requires_books"
+LAYOUT_COLUMNS = "widget_key,state,position"
+STATE_DEFAULT = "shown"
+DEFAULT_QUIET_DAYS = 14
+MOVEMENT_DAYS = 30
+WEEKS_SHOWN = 8
+DENVER = ZoneInfo("America/Denver")
+
+
+def _error(text: str) -> dict:
+    return {"error": text, "message": text}
+
+
+def _rows(response) -> list:
+    data = getattr(response, "data", None) or []
+    return [dict(row) for row in data]
+
+
+def _source_name(source) -> str:
+    name = str(source or "").strip()
+    if name.startswith("wpa."):
+        name = name[len("wpa."):]
+    return name
+
+
+def _today() -> date:
+    return datetime.now(DENVER).date()
+
+
+def _as_date(value) -> date | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return date.fromisoformat(str(value)[:10])
+
+
+def _at(day: date, moment: time) -> datetime:
+    return datetime.combine(day, moment, tzinfo=DENVER)
+
+
+def _function_params(name: str, from_date=None, to_date=None, days=None) -> dict:
+    """The arguments each widget function takes, with the plan's defaults.
+
+    f_quiet_leads takes days. f_stage_movement takes timestamps and defaults to
+    the last 30 days. f_weekly_outreach and f_appointments take dates and
+    default to 8 Monday-started weeks in America/Denver.
+    """
+    if name == "f_quiet_leads":
+        if days is None:
+            return {"days": DEFAULT_QUIET_DAYS}
+        count = int(days)
+        if count < 1:
+            raise ValueError("days must be a positive number")
+        return {"days": count}
+    if name == "f_stage_movement":
+        end = _as_date(to_date) or _today()
+        start = _as_date(from_date) or (end - timedelta(days=MOVEMENT_DAYS))
+        return {
+            "from_ts": _at(start, time.min).isoformat(),
+            "to_ts": _at(end, time.max).isoformat(),
+        }
+    if name in ("f_weekly_outreach", "f_appointments"):
+        end = _as_date(to_date) or _today()
+        start = _as_date(from_date)
+        if start is None:
+            monday = end - timedelta(days=end.weekday())
+            start = monday - timedelta(weeks=WEEKS_SHOWN - 1)
+        return {"from_date": start.isoformat(), "to_date": end.isoformat()}
+    raise ValueError(f"Unknown widget source {name}")
+
+
+class DashboardTools:
+    """list_widgets and get_widget over a schema-scoped service-role client."""
+
+    def __init__(self, client):
+        self.client = client
+
+    def list_widgets(self) -> dict:
+        user_id = (os.environ.get(USER_ENV) or "").strip()
+        if not user_id:
+            return _error(f"{USER_ENV} is not set")
+
+        catalog = _rows(
+            self.client.table(CATALOG)
+            .select(CATALOG_COLUMNS)
+            .order("widget_key")
+            .execute()
+        )
+        layout = _rows(
+            self.client.table(LAYOUT)
+            .select(LAYOUT_COLUMNS)
+            .eq("user_id", user_id)
+            .execute()
+        )
+        saved = {row.get("widget_key"): row for row in layout}
+
+        counts = {"shown": 0, "hidden": 0, "removed": 0}
+        widgets = []
+        for row in catalog:
+            key = row.get("widget_key")
+            entry = saved.get(key) or {}
+            state = entry.get("state") or STATE_DEFAULT
+            if state not in counts:
+                state = STATE_DEFAULT
+            counts[state] += 1
+            widgets.append({
+                "key": key,
+                "title": row.get("title"),
+                "state": state,
+                "position": entry.get("position"),
+                "requires_books": bool(row.get("requires_books")),
+            })
+
+        summary = (
+            f"{len(widgets)} widgets, {counts['shown']} shown, "
+            f"{counts['hidden']} hidden, {counts['removed']} removed"
+        )
+        return {"message": summary, "widgets": widgets}
+
+    def get_widget(
+        self,
+        key: str,
+        label: str,
+        from_date: str | None = None,
+        to_date: str | None = None,
+        days: int | None = None,
+    ) -> dict:
+        text_key = str(key or "").strip()
+        cards = _rows(
+            self.client.table(CATALOG)
+            .select(CATALOG_COLUMNS)
+            .eq("widget_key", text_key)
+            .limit(1)
+            .execute()
+        )
+        if not cards:
+            return _error(f"Unknown widget: {text_key}")
+        card = cards[0]
+
+        if card.get("requires_books") and label != MONEY_LABEL:
+            return _error(MONEY_REFUSAL)
+
+        source = _source_name(card.get("source"))
+        if not source:
+            return _error(f"Widget {text_key} has no source")
+
+        try:
+            if source.startswith("f_"):
+                params = _function_params(source, from_date, to_date, days)
+                data = _rows(self.client.rpc(source, params).execute())
+            else:
+                data = _rows(self.client.table(source).select("*").execute())
+        except Exception as exc:  # noqa: BLE001 - any read failure is an error result
+            return _error(f"{text_key}: {exc}")
+
+        title = card.get("title") or text_key
+        description = card.get("agent_description") or ""
+        message = f"{title}: {len(data)} rows. {description}".strip()
+        return {
+            "message": message,
+            "widget": text_key,
+            "requires_books": bool(card.get("requires_books")),
+            "rows": data,
+        }
