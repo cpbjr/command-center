@@ -15,7 +15,7 @@ money2_migration="supabase/migrations/20261202300000_d4b_money_widgets_2.sql"
 today_migration="supabase/migrations/20261202400000_d5_today_widgets.sql"
 mcp_views_migration="supabase/migrations/20261202500000_d6a_mcp_views.sql"
 followup_migration="supabase/migrations/20261203041240_d7_meeting_counts_and_calls.sql"
-lead_source_migration="supabase/migrations/20261202610000_d8_lead_source_picklist.sql"
+lead_source_migration="supabase/migrations/20261203041419_d8_lead_source_picklist.sql"
 
 cleanup() {
   docker rm -f "$cname" >/dev/null 2>&1 || true
