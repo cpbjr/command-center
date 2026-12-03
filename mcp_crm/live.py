@@ -41,7 +41,8 @@ CONTRACTS = "wpa_contracts"
 BUSINESS_COLUMNS = (
     "id,name,address,phone,website_url,gbp_categories,search_query,discovered_at,"
     "discovery_rank,rank_total_candidates,google_maps_uri,business_status,"
-    "rating,user_rating_count,notes,folder_path,lifecycle_stage,created_at,updated_at"
+    "rating,user_rating_count,notes,folder_path,lead_source,lifecycle_stage,"
+    "created_at,updated_at"
 )
 CONTACT_COLUMNS = (
     "id,business_id,name,last_name,role,phone,email,is_primary,notes,created_at,updated_at"

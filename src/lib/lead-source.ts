@@ -2,7 +2,7 @@
 // filter and the database constraint cannot drift apart.
 //
 // These six values mirror wpa_businesses_lead_source_check (migration
-// 20261202610000_d8_lead_source_picklist.sql). Null is allowed and means the
+// 20261203041419_d8_lead_source_picklist.sql). Null is allowed and means the
 // origin is honestly unknown; the app represents it as an empty string in a
 // select and saves it back as null.
 
