@@ -5,6 +5,7 @@ import { LeadCard } from '@/components/leads/LeadCard'
 import { LeadDetail } from '@/components/leads/LeadDetail'
 import { useBusinesses, type Business } from '@/hooks/use-businesses'
 import type { LifecycleStage } from '@/lib/lifecycle'
+import type { LeadSource } from '@/lib/lead-source'
 import { Loader2Icon } from 'lucide-react'
 
 const PAGE_SIZE = 50
@@ -16,6 +17,7 @@ export default function LeadsPage() {
   const [category, setCategory] = useState('')
   const [scoreRange, setScoreRange] = useState<[number, number]>([0, 5])
   const [noWebsite, setNoWebsite] = useState(false)
+  const [leadSource, setLeadSource] = useState<LeadSource | ''>('')
   const [selectedBusiness, setSelectedBusiness] = useState<Business | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
 
@@ -27,6 +29,7 @@ export default function LeadsPage() {
     search,
     category,
     noWebsite,
+    leadSource,
   })
 
   const businesses = data?.data ?? []
@@ -63,6 +66,11 @@ export default function LeadsPage() {
     setPage(0)
   }
 
+  function handleLeadSourceChange(v: LeadSource | '') {
+    setLeadSource(v)
+    setPage(0)
+  }
+
   function handleSelectBusiness(b: Business) {
     setSelectedBusiness(b)
     setDetailOpen(true)
@@ -94,6 +102,8 @@ export default function LeadsPage() {
         onScoreRangeChange={handleScoreRangeChange}
         noWebsite={noWebsite}
         onNoWebsiteChange={handleNoWebsiteChange}
+        leadSource={leadSource}
+        onLeadSourceChange={handleLeadSourceChange}
       />
 
       {/* Loading state */}

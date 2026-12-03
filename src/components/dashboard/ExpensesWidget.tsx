@@ -1,11 +1,20 @@
 import { useExpenses } from '@/hooks/use-money-widgets'
-import { formatMoney, formatMonth, hasExpenses, sortExpenseRows } from '@/lib/money-widgets'
+import {
+  currentMonthName,
+  currentMonthStart,
+  formatWholeDollars,
+  hasExpenses,
+  sumExpensesForMonth,
+} from '@/lib/money-widgets'
 
-// Expenses: one row per month and category, newest month first, categories in
-// name order inside a month.
+// Monthly expenses: this month's total as the one figure, with the month name
+// under it. The view returns one row per month and category, so the sum comes
+// from the pure helper. A real 0 prints as $0. No category table.
 export default function ExpensesWidget() {
   const { data, isLoading, error } = useExpenses()
-  const rows = sortExpenseRows(data ?? [])
+  const rows = data ?? []
+  const now = new Date()
+  const total = sumExpensesForMonth(rows, currentMonthStart(now))
 
   if (isLoading) {
     return <p className="mt-3 text-sm text-text-tertiary">Loading...</p>
@@ -24,37 +33,11 @@ export default function ExpensesWidget() {
   }
 
   return (
-    <table className="mt-3 w-full text-sm">
-      <caption className="sr-only">Expenses by month and category</caption>
-      <thead>
-        <tr className="border-b border-border-subtle text-left text-xs uppercase tracking-wide text-text-tertiary">
-          <th scope="col" className="py-1 font-medium">
-            Month
-          </th>
-          <th scope="col" className="py-1 font-medium">
-            Category
-          </th>
-          <th scope="col" className="py-1 text-right font-medium">
-            Amount
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr
-            key={`${row.month}-${row.category}`}
-            className="border-b border-border-subtle last:border-0"
-          >
-            <th scope="row" className="py-1 text-left font-normal text-text-secondary">
-              {formatMonth(row.month)}
-            </th>
-            <td className="py-1 text-text-secondary">{row.category}</td>
-            <td className="py-1 text-right tabular-nums text-text-primary">
-              {formatMoney(row.amount)}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="mt-3">
+      <p className="font-serif text-[56px] font-bold leading-none tracking-tight tabular-nums text-text-primary">
+        {formatWholeDollars(total)}
+      </p>
+      <p className="mt-2 text-xs text-text-tertiary">{currentMonthName(now)}</p>
+    </div>
   )
 }

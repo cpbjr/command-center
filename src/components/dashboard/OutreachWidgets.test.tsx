@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 
 // The hooks are replaced, so each card is tested as it renders whatever the
-// queries return: the table, the target line, the over/under words, the empty
+// queries return: the calls bar, the single appointment figure, the empty
 // state, and the error line.
 const hooks = vi.hoisted(() => ({
   useWeeklyOutreach: vi.fn(),
@@ -24,7 +24,11 @@ function ready<T>(data: T) {
 const targets = [
   { key: 'weekly_first_touches', value: 20 },
   { key: 'weekly_appointments', value: 3 },
+  { key: 'weekly_calls', value: 15 },
 ]
+
+// Wednesday night in Denver: three weekdays elapsed, so 9 calls due, not 15.
+const WEDNESDAY_NIGHT = new Date('2026-12-02T23:00:00-07:00')
 
 beforeEach(() => {
   hooks.useWeeklyOutreach.mockReset()
@@ -35,54 +39,87 @@ beforeEach(() => {
   hooks.useDashboardTargets.mockReturnValue(ready(targets))
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+function barTrack(): HTMLElement {
+  const track = screen.getByRole('img')
+  expect(track.className).toContain('bg-cream')
+  return track
+}
+
+function barFill(): HTMLElement {
+  const fill = barTrack().firstElementChild as HTMLElement
+  expect(fill.className).toContain('bg-pine-deep')
+  return fill
+}
 
 describe('WeeklyOutreachWidget', () => {
   const rows = [
-    { week_start: '2026-11-16', first_touches: 20, total_touches: 20 },
-    { week_start: '2026-11-23', first_touches: 18, total_touches: 22 },
-    { week_start: '2026-11-30', first_touches: 23, total_touches: 30 },
+    { week_start: '2026-11-16', first_touches: 20, total_touches: 20, calls: 4 },
+    { week_start: '2026-11-23', first_touches: 18, total_touches: 22, calls: 6 },
+    { week_start: '2026-11-30', first_touches: 23, total_touches: 30, calls: 6 },
   ]
 
-  it('prints the weeks newest first with first and total touches', () => {
+  it('fills a bar to calls over the pace and prints the counts under it', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(WEDNESDAY_NIGHT)
     hooks.useWeeklyOutreach.mockReturnValue(ready(rows))
     render(<WeeklyOutreachWidget />)
 
-    const weekCells = screen.getAllByRole('rowheader').map((cell) => cell.textContent)
-    expect(weekCells).toEqual(['Nov 30', 'Nov 23', 'Nov 16'])
-    expect(screen.getByText('30')).toBeTruthy()
-    expect(screen.getByText('22')).toBeTruthy()
+    expect(barTrack().getAttribute('aria-label')).toBe('6 calls made of 9 due today')
+    expect(barFill().style.width).toBe('67%')
+    expect(screen.getByText('6 of 9 due today')).toBeTruthy()
+    expect(screen.getByText('Week target 15')).toBeTruthy()
   })
 
-  it('shows the first-touch target and the over, under and level text', () => {
+  it('shows no table and no first-touch sentence', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(WEDNESDAY_NIGHT)
     hooks.useWeeklyOutreach.mockReturnValue(ready(rows))
     render(<WeeklyOutreachWidget />)
 
-    expect(screen.getByText(/Target is 20 first touches a week/)).toBeTruthy()
-    expect(screen.getByText('3 over target')).toBeTruthy()
-    expect(screen.getByText('2 under target')).toBeTruthy()
-    expect(screen.getByText('On target')).toBeTruthy()
-    // The target cell repeats for every week.
-    expect(screen.getAllByText('20').length).toBeGreaterThanOrEqual(3)
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText(/First touches/)).toBeNull()
+    expect(screen.queryByText(/total touches/i)).toBeNull()
   })
 
-  it('says the target is not set instead of comparing against zero', () => {
-    hooks.useWeeklyOutreach.mockReturnValue(ready(rows))
-    hooks.useDashboardTargets.mockReturnValue(ready([]))
-    render(<WeeklyOutreachWidget />)
-
-    expect(screen.getByText(/Target is not set/)).toBeTruthy()
-    expect(screen.getAllByText('Not set').length).toBe(3)
-    expect(screen.getAllByText('No target set').length).toBe(3)
-  })
-
-  it('says No data yet when every week is empty', () => {
+  it('stops the fill at 100 when calls pass the pace and keeps the real counts', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(WEDNESDAY_NIGHT)
     hooks.useWeeklyOutreach.mockReturnValue(
-      ready([{ week_start: '2026-11-30', first_touches: 0, total_touches: 0 }]),
+      ready([{ week_start: '2026-11-30', first_touches: 1, total_touches: 1, calls: 12 }]),
     )
     render(<WeeklyOutreachWidget />)
-    expect(screen.getByText('No data yet')).toBeTruthy()
-    expect(screen.queryByRole('table')).toBeNull()
+
+    expect(barFill().style.width).toBe('100%')
+    expect(screen.getByText('12 of 9 due today')).toBeTruthy()
+  })
+
+  it('prints Week target 15 when the weekly_calls row is missing', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(WEDNESDAY_NIGHT)
+    hooks.useDashboardTargets.mockReturnValue(
+      ready([{ key: 'weekly_first_touches', value: 20 }]),
+    )
+    hooks.useWeeklyOutreach.mockReturnValue(ready(rows))
+    render(<WeeklyOutreachWidget />)
+
+    expect(screen.getByText('Week target 15')).toBeTruthy()
+  })
+
+  it('prints the pace line even when no call was made', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(WEDNESDAY_NIGHT)
+    hooks.useWeeklyOutreach.mockReturnValue(
+      ready([{ week_start: '2026-11-30', first_touches: 0, total_touches: 0, calls: 0 }]),
+    )
+    render(<WeeklyOutreachWidget />)
+
+    expect(barFill().style.width).toBe('0%')
+    expect(screen.getByText('0 of 9 due today')).toBeTruthy()
   })
 
   it('says loading and then the error, never a fake total', () => {
@@ -104,23 +141,34 @@ describe('AppointmentsWidget', () => {
   const rows = [
     { week_start: '2026-11-16', appointments: 1 },
     { week_start: '2026-11-23', appointments: 3 },
-    { week_start: '2026-11-30', appointments: 4 },
+    { week_start: '2026-11-30', appointments: 2 },
   ]
 
-  it('prints the appointments per week against the target', () => {
+  it('shows this week count as the figure with a quiet label and no table', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(WEDNESDAY_NIGHT)
     hooks.useAppointments.mockReturnValue(ready(rows))
     render(<AppointmentsWidget />)
 
-    const weekCells = screen.getAllByRole('rowheader').map((cell) => cell.textContent)
-    expect(weekCells).toEqual(['Nov 30', 'Nov 23', 'Nov 16'])
-    expect(screen.getByText(/Target is 3 appointments a week/)).toBeTruthy()
-    expect(screen.getByText('1 over target')).toBeTruthy()
-    expect(screen.getByText('On target')).toBeTruthy()
-    expect(screen.getByText('2 under target')).toBeTruthy()
+    expect(screen.getByText('2')).toBeTruthy()
+    expect(screen.getByText('This week')).toBeTruthy()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText(/appointments a week/)).toBeNull()
   })
 
-  it('says No data yet when no appointment was booked', () => {
-    hooks.useAppointments.mockReturnValue(ready([{ week_start: '2026-11-30', appointments: 0 }]))
+  it('shows a real zero for this week when other weeks have appointments', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(WEDNESDAY_NIGHT)
+    hooks.useAppointments.mockReturnValue(
+      ready([{ week_start: '2026-11-23', appointments: 3 }]),
+    )
+    render(<AppointmentsWidget />)
+
+    expect(screen.getByText('0')).toBeTruthy()
+    expect(screen.getByText('This week')).toBeTruthy()
+  })
+
+  it('says No data yet when the view returned no rows', () => {
     render(<AppointmentsWidget />)
     expect(screen.getByText('No data yet')).toBeTruthy()
     expect(screen.queryByRole('table')).toBeNull()
@@ -138,9 +186,9 @@ describe('AppointmentsWidget', () => {
 })
 
 describe('registry wiring', () => {
-  it('renders both outreach bodies inside their board cards', async () => {
+  it('renders both outreach bodies as a bar and a figure, never a table', async () => {
     hooks.useWeeklyOutreach.mockReturnValue(
-      ready([{ week_start: '2026-11-30', first_touches: 23, total_touches: 30 }]),
+      ready([{ week_start: '2026-11-30', first_touches: 23, total_touches: 30, calls: 4 }]),
     )
     hooks.useAppointments.mockReturnValue(ready([{ week_start: '2026-11-30', appointments: 4 }]))
 
@@ -158,18 +206,22 @@ describe('registry wiring', () => {
 
     // The bodies are lazy imports, so they appear after the first paint.
     await waitFor(() =>
-      expect(document.querySelector('article[data-widget="weekly_outreach"] table')).toBeTruthy(),
+      expect(
+        document.querySelector('article[data-widget="weekly_outreach"] [role="img"]'),
+      ).toBeTruthy(),
     )
     await waitFor(() =>
-      expect(document.querySelector('article[data-widget="appointments"] table')).toBeTruthy(),
+      expect(
+        document.querySelector('article[data-widget="appointments"]')?.textContent,
+      ).toContain('This week'),
     )
 
     const weekly = document.querySelector('article[data-widget="weekly_outreach"]')
-    expect(weekly?.querySelector('table')).toBeTruthy()
-    expect(weekly?.textContent).toContain('3 over target')
+    expect(weekly?.querySelector('table')).toBeNull()
+    expect(weekly?.textContent).toContain('Week target 15')
 
     const appointments = document.querySelector('article[data-widget="appointments"]')
-    expect(appointments?.querySelector('table')).toBeTruthy()
-    expect(appointments?.textContent).toContain('1 over target')
+    expect(appointments?.querySelector('table')).toBeNull()
+    expect(appointments?.textContent).toContain('This week')
   })
 })

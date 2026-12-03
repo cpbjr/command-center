@@ -1,6 +1,6 @@
 import { usePipelineValue } from '@/hooks/use-pipeline-widgets'
+import { formatWholeDollars } from '@/lib/money-widgets'
 import {
-  formatEstimatedValue,
   hasPipelineValue,
   pipelineCompaniesTotal,
   pipelineStageLabel,
@@ -59,7 +59,7 @@ export default function PipelineValueWidget() {
             </th>
             <td className="py-1 text-right tabular-nums text-text-primary">{row.companies}</td>
             <td className="py-1 text-right tabular-nums text-text-secondary">
-              {formatEstimatedValue(row.est_monthly_value)}
+              {formatWholeDollars(row.est_monthly_value)}
             </td>
           </tr>
         ))}
@@ -71,7 +71,7 @@ export default function PipelineValueWidget() {
           </th>
           <td className="pt-1 text-right font-medium tabular-nums">{totalCompanies}</td>
           <td className="pt-1 text-right font-medium tabular-nums">
-            {formatEstimatedValue(totalValue)}
+            {formatWholeDollars(totalValue)}
           </td>
         </tr>
       </tfoot>

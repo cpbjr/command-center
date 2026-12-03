@@ -82,7 +82,7 @@ export default function StageMovementWidget() {
                 <td className="py-1 text-text-secondary">
                   {stageLabel(row.from_stage) || 'Start'} to {stageLabel(row.to_stage)}
                 </td>
-                <td className="py-1 text-right whitespace-nowrap text-text-secondary">
+                <td className="py-1 text-right text-text-secondary">
                   {formatMovementDate(row.changed_at)}
                 </td>
               </tr>

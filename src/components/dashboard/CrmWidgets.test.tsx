@@ -188,7 +188,7 @@ describe('registry wiring', () => {
     const card = document.querySelector('article[data-widget="stage_board"]')
     expect(card).toBeTruthy()
     expect(card?.querySelector('table')).toBeTruthy()
-    expect(card?.textContent).toContain('Stage board')
+    expect(card?.textContent).toContain('Stage Board')
     expect(card?.textContent).toContain('3')
   })
 })

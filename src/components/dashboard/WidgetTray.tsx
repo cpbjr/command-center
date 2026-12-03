@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { toTitleCase } from '@/lib/card-title'
 import type { LayoutItem } from '@/lib/dashboard-layout'
 import type { WidgetState } from '@/lib/widgets'
 
@@ -31,10 +32,10 @@ function TrayGroup({ heading, items, actionLabel, actionText, onAction }: TrayGr
               key={item.key}
               className="flex min-h-11 items-center justify-between gap-3 rounded-md border border-border-light bg-warmwhite px-3 py-1.5"
             >
-              <span className="text-sm text-text-secondary">{item.title}</span>
+              <span className="text-sm text-text-secondary">{toTitleCase(item.title)}</span>
               <button
                 type="button"
-                aria-label={actionLabel(item.title)}
+                aria-label={actionLabel(toTitleCase(item.title))}
                 onClick={() => onAction(item)}
                 className={cn(
                   'inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-pine-mid/40 px-3 text-sm font-medium text-pine-deep',

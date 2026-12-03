@@ -24,6 +24,7 @@ import RevenueByClientWidget from './RevenueByClientWidget'
 import HourlyRateWidget from './HourlyRateWidget'
 import OverdueInvoicesWidget from './OverdueInvoicesWidget'
 import WidgetBoard from './WidgetBoard'
+import { currentMonthStart } from '@/lib/money-widgets'
 
 function ready<T>(data: T) {
   return { data, isLoading: false, error: null }
@@ -46,7 +47,10 @@ beforeEach(() => {
   hooks.useOverdueInvoices.mockReturnValue(ready([]))
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 describe('PnlWidget', () => {
   const rows = [
@@ -62,11 +66,33 @@ describe('PnlWidget', () => {
       'Mar 2026',
       'Jan 2026',
     ])
-    expect(screen.getByText('-$75.00')).toBeTruthy()
-    expect(screen.getByText('$400.00')).toBeTruthy()
-    expect(screen.getByText('$250.00')).toBeTruthy()
+    expect(screen.getByText('-$75')).toBeTruthy()
+    expect(screen.getByText('$400')).toBeTruthy()
+    expect(screen.getByText('$250')).toBeTruthy()
     // March revenue is a real 0, so it prints as money, not as the empty state.
-    expect(screen.getAllByText('$0.00').length).toBe(1)
+    expect(screen.getAllByText('$0').length).toBe(1)
+    expect(screen.queryByText('$0.00')).toBeNull()
+  })
+
+  it('rounds a half dollar up on every money cell', () => {
+    hooks.usePnl.mockReturnValue(
+      ready([
+        {
+          month: '2026-03-01',
+          revenue: 400.5,
+          expenses: 150.5,
+          net: 250.5,
+          owed_to_owner: 75.5,
+        },
+      ]),
+    )
+    render(<PnlWidget />)
+
+    expect(screen.getByText('$401')).toBeTruthy()
+    expect(screen.getByText('$151')).toBeTruthy()
+    expect(screen.getByText('$251')).toBeTruthy()
+    expect(screen.getByText('$76')).toBeTruthy()
+    expect(screen.queryByText('$400.50')).toBeNull()
   })
 
   it('says No data yet when there are no months with activity', () => {
@@ -88,27 +114,41 @@ describe('PnlWidget', () => {
 
 describe('ExpensesWidget', () => {
   const rows = [
-    { month: '2026-01-01', category: 'Software', amount: 100 },
-    { month: '2026-03-01', category: 'Office', amount: 75 },
-    { month: '2026-01-01', category: 'Office', amount: 50 },
+    { month: '2026-11-01', category: 'Office', amount: 50 },
+    { month: '2026-12-01', category: 'Software', amount: 100 },
+    { month: '2026-12-01', category: 'Office', amount: 75.5 },
   ]
 
-  it('prints month and category rows newest first, category sorted inside a month', () => {
+  it('shows this month summed total with the month name and no table', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-02T12:00:00-07:00'))
     hooks.useExpenses.mockReturnValue(ready(rows))
     render(<ExpensesWidget />)
 
-    expect(screen.getAllByRole('rowheader').map((cell) => cell.textContent)).toEqual([
-      'Mar 2026',
-      'Jan 2026',
-      'Jan 2026',
-    ])
-    expect(screen.getByText('$75.00')).toBeTruthy()
-    expect(screen.getByText('$50.00')).toBeTruthy()
-    expect(screen.getByText('$100.00')).toBeTruthy()
-    expect(screen.getAllByText('Office').length).toBe(2)
+    expect(screen.getByText('$176')).toBeTruthy()
+    expect(screen.getByText('December')).toBeTruthy()
+    expect(screen.queryByText('$175.50')).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    // The category table is gone, so no category name leaks into the card.
+    expect(screen.queryByText('Office')).toBeNull()
+    expect(screen.queryByText('Software')).toBeNull()
+    vi.useRealTimers()
   })
 
-  it('says No data yet when there are no expense rows', () => {
+  it('prints a real $0 when other months have rows but this month has none', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-02T12:00:00-07:00'))
+    hooks.useExpenses.mockReturnValue(ready([{ month: '2026-11-01', category: 'Office', amount: 50 }]))
+    render(<ExpensesWidget />)
+
+    expect(screen.getByText('$0')).toBeTruthy()
+    expect(screen.queryByText('$0.00')).toBeNull()
+    expect(screen.getByText('December')).toBeTruthy()
+    expect(screen.queryByText('No data yet')).toBeNull()
+    vi.useRealTimers()
+  })
+
+  it('says No data yet when the view returned no rows', () => {
     render(<ExpensesWidget />)
     expect(screen.getByText('No data yet')).toBeTruthy()
     expect(screen.queryByRole('table')).toBeNull()
@@ -126,18 +166,25 @@ describe('ExpensesWidget', () => {
 })
 
 describe('MrrWidget', () => {
-  it('shows a real zero as money, not as the empty state', () => {
+  it('shows a real zero as a whole dollar, not as the empty state', () => {
     hooks.useMrr.mockReturnValue(ready({ mrr: 0 }))
     render(<MrrWidget />)
 
-    expect(screen.getByText('$0.00')).toBeTruthy()
+    expect(screen.getByText('$0')).toBeTruthy()
+    expect(screen.queryByText('$0.00')).toBeNull()
     expect(screen.queryByText('No data yet')).toBeNull()
   })
 
-  it('prints a real sum', () => {
+  it('prints a real sum without cents', () => {
     hooks.useMrr.mockReturnValue(ready({ mrr: 750 }))
     render(<MrrWidget />)
-    expect(screen.getByText('$750.00')).toBeTruthy()
+    expect(screen.getByText('$750')).toBeTruthy()
+  })
+
+  it('prints the figure only, with no caption', () => {
+    hooks.useMrr.mockReturnValue(ready({ mrr: 750 }))
+    render(<MrrWidget />)
+    expect(screen.queryByText('Active contracts, per month')).toBeNull()
   })
 
   it('says No data yet when the view returned no row', () => {
@@ -166,16 +213,25 @@ describe('CashRunwayWidget', () => {
       'Burn (3 months)',
       'Runway',
     ])
-    expect(screen.getByText('$5,000.00')).toBeTruthy()
-    expect(screen.getByText('$200.00')).toBeTruthy()
+    expect(screen.getByText('$5,000')).toBeTruthy()
+    expect(screen.getByText('$200')).toBeTruthy()
     expect(screen.getByText('25.0 months')).toBeTruthy()
+  })
+
+  it('rounds cash and burn up with no cents', () => {
+    hooks.useCashRunway.mockReturnValue(ready({ cash: 5000.5, burn_3mo: 200.5, runway_months: 25 }))
+    render(<CashRunwayWidget />)
+
+    expect(screen.getByText('$5,001')).toBeTruthy()
+    expect(screen.getByText('$201')).toBeTruthy()
+    expect(screen.queryByText('$5,000.50')).toBeNull()
   })
 
   it('says No data yet for a null runway but keeps cash and burn', () => {
     hooks.useCashRunway.mockReturnValue(ready({ cash: 5000, burn_3mo: 0, runway_months: null }))
     render(<CashRunwayWidget />)
 
-    expect(screen.getByText('$5,000.00')).toBeTruthy()
+    expect(screen.getByText('$5,000')).toBeTruthy()
     expect(screen.getByText('No data yet')).toBeTruthy()
   })
 
@@ -210,8 +266,16 @@ describe('RevenueByClientWidget', () => {
       'Alpha',
       'Beta',
     ])
-    expect(screen.getByText('$300.00')).toBeTruthy()
-    expect(screen.getByText('$100.00')).toBeTruthy()
+    expect(screen.getByText('$300')).toBeTruthy()
+    expect(screen.getByText('$100')).toBeTruthy()
+  })
+
+  it('rounds a half dollar up for each client total', () => {
+    hooks.useRevenueByClient.mockReturnValue(ready([{ client_name: 'Alpha', revenue: 100.5 }]))
+    render(<RevenueByClientWidget />)
+
+    expect(screen.getByText('$101')).toBeTruthy()
+    expect(screen.queryByText('$100.50')).toBeNull()
   })
 
   it('says No data yet when no client has revenue', () => {
@@ -232,13 +296,21 @@ describe('RevenueByClientWidget', () => {
 })
 
 describe('HourlyRateWidget', () => {
-  it('prints the rate and the revenue and hours behind it', () => {
+  it('prints the rate only, with no revenue and hours sentence', () => {
     hooks.useHourlyRate.mockReturnValue(ready({ revenue: 1500, hours: 3.5, hourly_rate: 428.57 }))
     render(<HourlyRateWidget />)
 
-    expect(screen.getByText('$428.57')).toBeTruthy()
-    expect(screen.getByText('$1,500.00')).toBeTruthy()
-    expect(screen.getByText('3.5 hours')).toBeTruthy()
+    expect(screen.getByText('$429')).toBeTruthy()
+    expect(screen.queryByText('$1,500.00')).toBeNull()
+    expect(screen.queryByText('3.5 hours')).toBeNull()
+  })
+
+  it('rounds a half-dollar rate up', () => {
+    hooks.useHourlyRate.mockReturnValue(ready({ revenue: 1500, hours: 3.5, hourly_rate: 428.5 }))
+    render(<HourlyRateWidget />)
+
+    expect(screen.getByText('$429')).toBeTruthy()
+    expect(screen.queryByText('$428.50')).toBeNull()
   })
 
   it('says No data yet for the rate when there are no hours', () => {
@@ -246,7 +318,7 @@ describe('HourlyRateWidget', () => {
     render(<HourlyRateWidget />)
 
     expect(screen.getByText('No data yet')).toBeTruthy()
-    expect(screen.getByText('0.0 hours')).toBeTruthy()
+    expect(screen.queryByText('0.0 hours')).toBeNull()
   })
 
   it('says No data yet when the view returned no row', () => {
@@ -292,8 +364,16 @@ describe('OverdueInvoicesWidget', () => {
     expect(headers[0]).toContain('INV-000001')
     expect(headers[1]).toContain('INV-000002')
     expect(screen.getByText('Oct 1, 2026')).toBeTruthy()
-    expect(screen.getByText('$300.00')).toBeTruthy()
+    expect(screen.getByText('$300')).toBeTruthy()
     expect(screen.getByText('50 days')).toBeTruthy()
+  })
+
+  it('rounds a half-dollar invoice total up', () => {
+    hooks.useOverdueInvoices.mockReturnValue(ready([{ ...rows[0], total: 300.5 }]))
+    render(<OverdueInvoicesWidget />)
+
+    expect(screen.getByText('$301')).toBeTruthy()
+    expect(screen.queryByText('$300.50')).toBeNull()
   })
 
   it('says No data yet when no invoice is overdue', () => {
@@ -321,7 +401,7 @@ describe('registry wiring', () => {
       ]),
     )
     hooks.useExpenses.mockReturnValue(
-      ready([{ month: '2026-03-01', category: 'Office', amount: 75 }]),
+      ready([{ month: currentMonthStart(), category: 'Office', amount: 75 }]),
     )
     hooks.useMrr.mockReturnValue(ready({ mrr: 0 }))
 
@@ -343,16 +423,18 @@ describe('registry wiring', () => {
       expect(document.querySelector('article[data-widget="pnl"] table')).toBeTruthy(),
     )
     await waitFor(() =>
-      expect(document.querySelector('article[data-widget="expenses"] table')).toBeTruthy(),
+      expect(
+        document.querySelector('article[data-widget="expenses"]')?.textContent,
+      ).toContain('$75'),
     )
     await waitFor(() =>
-      expect(document.querySelector('article[data-widget="mrr"]')?.textContent).toContain('$0.00'),
+      expect(document.querySelector('article[data-widget="mrr"]')?.textContent).toContain('$0'),
     )
 
-    expect(document.querySelector('article[data-widget="pnl"]')?.textContent).toContain('-$75.00')
-    expect(document.querySelector('article[data-widget="expenses"]')?.textContent).toContain(
-      'Office',
-    )
+    expect(document.querySelector('article[data-widget="pnl"]')?.textContent).toContain('-$75')
+    const expenses = document.querySelector('article[data-widget="expenses"]')
+    expect(expenses?.querySelector('table')).toBeNull()
+    expect(expenses?.textContent).not.toContain('Office')
   })
 
   it('renders the four D4b bodies inside their board cards', async () => {
@@ -402,7 +484,7 @@ describe('registry wiring', () => {
     )
     await waitFor(() =>
       expect(document.querySelector('article[data-widget="hourly_rate"]')?.textContent).toContain(
-        '$428.57',
+        '$429',
       ),
     )
     await waitFor(() =>

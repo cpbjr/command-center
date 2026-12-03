@@ -2,7 +2,7 @@ import { useOverdueInvoices } from '@/hooks/use-money-widgets'
 import {
   formatDate,
   formatDays,
-  formatMoney,
+  formatWholeDollars,
   hasOverdueInvoices,
   sortOverdueInvoiceRows,
 } from '@/lib/money-widgets'
@@ -59,7 +59,7 @@ export default function OverdueInvoicesWidget() {
             </th>
             <td className="py-1 text-text-secondary">{row.client_name ?? 'No client'}</td>
             <td className="py-1 text-right tabular-nums text-text-primary">
-              {formatMoney(row.total)}
+              {formatWholeDollars(row.total)}
             </td>
             <td className="py-1 text-right tabular-nums text-text-primary">
               {formatDays(row.days_overdue)}

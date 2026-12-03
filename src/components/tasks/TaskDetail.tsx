@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Sheet,
   SheetContent,
@@ -30,8 +30,14 @@ interface TaskDetailProps {
   task: Task | null
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Close this view and open the task form for this task. */
-  onEdit: (task: Task) => void
+  /** Close this view and open the task form for this task. Omit for read-only. */
+  onEdit?: (task: Task) => void
+  /** Review inbox only: approve this task. Omitted on the tasks page. */
+  onApprove?: (taskId: number) => unknown
+  /** Review inbox only: send this task back to bob. A blank note is refused. */
+  onDeny?: (taskId: number, note: string) => unknown
+  /** Review inbox only: the last approve or deny failure, shown in the sheet. */
+  actionError?: string | null
 }
 
 // "veterinary_care" → "Veterinary Care" (same rule as LeadDetail's header)
@@ -210,9 +216,25 @@ function CompanyBlock({ company, taskId }: { company: CompanyRef; taskId: number
   )
 }
 
-export function TaskDetail({ task, open, onOpenChange, onEdit }: TaskDetailProps) {
+export function TaskDetail({
+  task,
+  open,
+  onOpenChange,
+  onEdit,
+  onApprove,
+  onDeny,
+  actionError,
+}: TaskDetailProps) {
   const { data: events } = useTaskEvents(task?.id ?? null)
   const company = task ? taskCompany(task) : null
+  const [denyOpen, setDenyOpen] = useState(false)
+  const [denyNote, setDenyNote] = useState('')
+
+  // A sheet reopened on another task starts with the deny form closed.
+  useEffect(() => {
+    setDenyOpen(false)
+    setDenyNote('')
+  }, [task?.id, open])
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -239,15 +261,17 @@ export function TaskDetail({ task, open, onOpenChange, onEdit }: TaskDetailProps
                   </SheetDescription>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-11 md:h-7 text-xs"
-                    onClick={() => onEdit(task)}
-                  >
-                    <PencilIcon className="size-3.5 mr-1" />
-                    Edit
-                  </Button>
+                  {onEdit && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-11 md:h-7 text-xs"
+                      onClick={() => onEdit(task)}
+                    >
+                      <PencilIcon className="size-3.5 mr-1" />
+                      Edit
+                    </Button>
+                  )}
                   <Button
                     size="icon"
                     variant="ghost"
@@ -290,6 +314,72 @@ export function TaskDetail({ task, open, onOpenChange, onEdit }: TaskDetailProps
                   )}
                 </section>
 
+                {/* Review actions — inbox only; the tasks page passes neither. */}
+                {(onApprove || onDeny) && (
+                  <section className="space-y-3" aria-label="Review actions">
+                    <h3 className="section-eyebrow">Review</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {onApprove && (
+                        <Button size="sm" variant="outline" onClick={() => onApprove(task.id)}>
+                          Approve
+                        </Button>
+                      )}
+                      {onDeny && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setDenyOpen((current) => !current)}
+                        >
+                          Deny
+                        </Button>
+                      )}
+                    </div>
+                    {actionError && (
+                      <p role="alert" className="text-xs text-destructive">
+                        {actionError}
+                      </p>
+                    )}
+                    {onDeny && denyOpen && (
+                      <div className="space-y-2">
+                        <label
+                          htmlFor={`sheet-deny-${task.id}`}
+                          className="block text-xs text-text-tertiary"
+                        >
+                          A note is required so Bob knows what to change.
+                        </label>
+                        <textarea
+                          id={`sheet-deny-${task.id}`}
+                          aria-label="Why send back"
+                          value={denyNote}
+                          onChange={(event) => setDenyNote(event.target.value)}
+                          rows={2}
+                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring resize-none"
+                          placeholder="What needs to change?"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setDenyOpen(false)
+                              setDenyNote('')
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            size="sm"
+                            disabled={!denyNote.trim()}
+                            onClick={() => onDeny(task.id, denyNote)}
+                          >
+                            Send back
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                )}
+
                 {/* Task events */}
                 <section className="space-y-2">
                   <h3 className="section-eyebrow">Events</h3>
@@ -317,9 +407,13 @@ export function TaskDetail({ task, open, onOpenChange, onEdit }: TaskDetailProps
             </ScrollArea>
           </>
         ) : (
-          <div className="flex h-40 items-center justify-center text-muted-foreground text-sm">
-            Select a task to view details
-          </div>
+          <>
+            <SheetTitle className="sr-only">Task</SheetTitle>
+            <SheetDescription className="sr-only">Loading the task.</SheetDescription>
+            <div className="flex h-40 items-center justify-center text-muted-foreground text-sm">
+              Select a task to view details
+            </div>
+          </>
         )}
       </SheetContent>
     </Sheet>

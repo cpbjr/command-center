@@ -355,11 +355,17 @@ set role authenticated;
 do $$
 declare
   v_cnt int;
+  v_calls numeric;
   v_aff int;
 begin
   select count(*) into v_cnt from wpa.dashboard_targets;
-  if v_cnt <> 2 then
-    raise exception 'D1: expected 2 targets for any signed-in user, got %', v_cnt;
+  if v_cnt <> 3 then
+    raise exception 'D1: expected 3 targets for any signed-in user, got %', v_cnt;
+  end if;
+
+  select value into v_calls from wpa.dashboard_targets where key = 'weekly_calls';
+  if v_calls is distinct from 15 then
+    raise exception 'D1: weekly_calls is %, expected 15', v_calls;
   end if;
 
   begin
@@ -606,8 +612,8 @@ begin
   end if;
 
   select count(*) into v_cnt from wpa.dashboard_targets;
-  if v_cnt <> 2 then
-    raise exception 'G1: targets has % rows after reapply, expected 2', v_cnt;
+  if v_cnt <> 3 then
+    raise exception 'G1: targets has % rows after reapply, expected 3', v_cnt;
   end if;
 
   select count(*) into v_cnt

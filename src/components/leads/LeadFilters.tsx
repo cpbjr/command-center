@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/select'
 import { useBusinessCategories } from '@/hooks/use-businesses'
 import { LEAD_DROPDOWN_STAGES, STAGE_LABELS, type LifecycleStage } from '@/lib/lifecycle'
+import { LEAD_SOURCE_LABELS, LEAD_SOURCE_VALUES, type LeadSource } from '@/lib/lead-source'
 import { XIcon, SearchIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -23,6 +24,8 @@ interface LeadFiltersProps {
   onScoreRangeChange: (v: [number, number]) => void
   noWebsite: boolean
   onNoWebsiteChange: (v: boolean) => void
+  leadSource: LeadSource | ''
+  onLeadSourceChange: (v: LeadSource | '') => void
 }
 
 export function LeadFilters({
@@ -36,6 +39,8 @@ export function LeadFilters({
   onScoreRangeChange,
   noWebsite,
   onNoWebsiteChange,
+  leadSource,
+  onLeadSourceChange,
 }: LeadFiltersProps) {
   const { data: categories = [] } = useBusinessCategories()
 
@@ -47,6 +52,7 @@ export function LeadFilters({
     onCategoryChange('')
     onScoreRangeChange([0, 5])
     onNoWebsiteChange(false)
+    onLeadSourceChange('')
   }
 
   const hasActiveFilters =
@@ -55,7 +61,8 @@ export function LeadFilters({
     category !== '' ||
     scoreRange[0] !== 0 ||
     scoreRange[1] !== 5 ||
-    noWebsite
+    noWebsite ||
+    leadSource !== ''
 
   return (
     <div className="space-y-3 w-full">
@@ -88,6 +95,21 @@ export function LeadFilters({
             ))}
           </SelectContent>
         </Select>
+
+        {/* Lead source */}
+        <select
+          aria-label="Lead source"
+          value={leadSource}
+          onChange={(e) => onLeadSourceChange(e.target.value as LeadSource | '')}
+          className="min-h-[44px] w-full rounded-[var(--radius-md)] border border-input bg-transparent px-3 py-2 text-base whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:min-h-0 md:h-9 md:text-sm dark:bg-input/30 sm:w-[170px]"
+        >
+          <option value="">All sources</option>
+          {LEAD_SOURCE_VALUES.map((source) => (
+            <option key={source} value={source}>
+              {LEAD_SOURCE_LABELS[source]}
+            </option>
+          ))}
+        </select>
 
         {/* Category */}
         <Select value={category || '__all__'} onValueChange={(v) => onCategoryChange(v === '__all__' ? '' : v)}>

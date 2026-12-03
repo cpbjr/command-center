@@ -6,6 +6,7 @@
 // wpa.v_mrr). This file only shapes, sorts and formats what those return. It
 // never sums anything the views already summed.
 
+import { denverDate } from './crm-widgets'
 import { numericValue, NO_DATA } from './pipeline-widgets'
 
 // wpa.v_pnl
@@ -87,6 +88,54 @@ export function formatMoney(value: number | string | null | undefined): string {
   const amount = numericValue(value)
   if (amount === null) return NO_DATA
   return usd.format(amount)
+}
+
+const wholeUsd = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+})
+
+// A money figure with no cents, for the one card that shows a whole dollar:
+// monthly recurring revenue. Rounds half up, so 1237.5 prints as $1,238 and
+// 1237.49 prints as $1,237. Math.round rounds half toward positive infinity,
+// which is not half up for a negative, so the sign is split off first.
+export function formatWholeDollars(value: number | string | null | undefined): string {
+  const amount = numericValue(value)
+  if (amount === null) return NO_DATA
+  const rounded = Math.sign(amount) * Math.round(Math.abs(amount))
+  return wholeUsd.format(rounded)
+}
+
+const monthNameFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  month: 'long',
+})
+
+// The current Denver month as the first-of-month date wpa.v_expenses uses, so
+// a row can be matched without a time zone pushing it into the next month.
+export function currentMonthStart(now: Date = new Date()): string {
+  const { year, month } = denverDate(now)
+  return `${year}-${String(month).padStart(2, '0')}-01`
+}
+
+// The Denver month name for the quiet label under the expenses total.
+export function currentMonthName(now: Date = new Date()): string {
+  const { year, month } = denverDate(now)
+  return monthNameFormat.format(new Date(Date.UTC(year, month - 1, 1)))
+}
+
+// This month's expense total. The view returns one row per month and category,
+// so the sum belongs here with the rest of the card arithmetic, never in the
+// component. A month with no rows of its own is a real 0, because the card
+// still has rows to show. An unreadable amount adds nothing.
+export function sumExpensesForMonth(rows: ExpenseRow[], monthStart: string): number {
+  const month = monthStart.slice(0, 7)
+  return rows.reduce((total, row) => {
+    if (row.month.slice(0, 7) !== month) return total
+    return total + (numericValue(row.amount) ?? 0)
+  }, 0)
 }
 
 // Newest month first. The month is an ISO date string, so a plain string

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 // The hooks are replaced, so each card is tested as it renders whatever the
 // queries return: the table, the labels, the empty state, and the error line.
@@ -11,6 +11,54 @@ const hooks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/hooks/use-today-widgets', () => hooks)
+
+// The interactive cards use the task hooks, the query client and the shared
+// TaskDetail sheet. The sheet itself is heavy (it reads a company, contacts,
+// activity and the full task list), so it is replaced with a recorder: the
+// dashboard widget's job is to open it with the right task and read-only.
+const taskHooks = vi.hoisted(() => ({
+  useTask: vi.fn(),
+  useUpdateTask: vi.fn(),
+  useAddTaskEvent: vi.fn(),
+  useTaskEvents: vi.fn(),
+  useTasks: vi.fn(),
+}))
+const mutations = vi.hoisted(() => ({
+  update: vi.fn(),
+  event: vi.fn(),
+}))
+const queryClientMock = vi.hoisted(() => ({ invalidateQueries: vi.fn() }))
+type SheetProps = {
+  task: { id: number; title: string } | null
+  open: boolean
+  onEdit?: unknown
+  onApprove?: (taskId: number) => unknown
+  onDeny?: (taskId: number, note: string) => unknown
+  actionError?: string | null
+}
+const detailMock = vi.hoisted(() => ({
+  calls: [] as SheetProps[],
+}))
+
+vi.mock('@/hooks/use-tasks', () => ({
+  useTask: taskHooks.useTask,
+  useTasks: taskHooks.useTasks,
+  useUpdateTask: taskHooks.useUpdateTask,
+}))
+vi.mock('@/hooks/use-task-events', () => ({
+  useAddTaskEvent: taskHooks.useAddTaskEvent,
+  useTaskEvents: taskHooks.useTaskEvents,
+}))
+vi.mock('@tanstack/react-query', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-query')>()
+  return { ...actual, useQueryClient: () => queryClientMock }
+})
+vi.mock('@/components/tasks/TaskDetail', () => ({
+  TaskDetail: (props: SheetProps) => {
+    detailMock.calls.push(props)
+    return null
+  },
+}))
 
 import TodayTasksWidget from './TodayTasksWidget'
 import ReviewInboxWidget from './ReviewInboxWidget'
@@ -25,9 +73,26 @@ beforeEach(() => {
   hooks.useTodayTasks.mockReset()
   hooks.useReviewInbox.mockReset()
   hooks.useBobActivity.mockReset()
+  taskHooks.useTask.mockReset()
+  taskHooks.useUpdateTask.mockReset()
+  taskHooks.useAddTaskEvent.mockReset()
+  taskHooks.useTaskEvents.mockReset()
+  taskHooks.useTasks.mockReset()
+  mutations.update.mockReset()
+  mutations.event.mockReset()
+  queryClientMock.invalidateQueries.mockReset()
+  detailMock.calls.length = 0
+
   hooks.useTodayTasks.mockReturnValue(ready([]))
   hooks.useReviewInbox.mockReturnValue(ready([]))
   hooks.useBobActivity.mockReturnValue(ready([]))
+  taskHooks.useTask.mockReturnValue({ data: null, isLoading: false, error: null })
+  taskHooks.useTaskEvents.mockReturnValue({ data: [], isLoading: false, error: null })
+  taskHooks.useTasks.mockReturnValue({ data: [], isLoading: false, error: null })
+  mutations.update.mockResolvedValue({})
+  mutations.event.mockResolvedValue({})
+  taskHooks.useUpdateTask.mockReturnValue({ mutateAsync: mutations.update, isPending: false })
+  taskHooks.useAddTaskEvent.mockReturnValue({ mutateAsync: mutations.event, isPending: false })
 })
 
 afterEach(cleanup)
@@ -60,27 +125,33 @@ describe('TodayTasksWidget', () => {
     },
   ]
 
-  it('prints the oldest due date first with a due label and the company', () => {
-    hooks.useTodayTasks.mockReturnValue(ready(rows))
-    render(<TodayTasksWidget />)
-
-    expect(screen.getAllByRole('rowheader').map((cell) => cell.textContent)).toEqual([
-      'Overdue report',
-      'Blocked today',
-      'No company today',
-    ])
-    expect(screen.getByText('Overdue by 3 days')).toBeTruthy()
-    expect(screen.getAllByText('Due today')).toHaveLength(2)
-    expect(screen.getAllByText('Acme Co')).toHaveLength(2)
-    expect(screen.getByText('No company')).toBeTruthy()
-    // A task due today is not overdue, and its status is the app's label.
-    expect(screen.getByText('In Progress')).toBeTruthy()
+  it('prints 0 for a successful empty read, not the empty state', () => {
+    const { container } = render(<TodayTasksWidget />)
+    expect(container.textContent).toBe('0')
+    expect(screen.queryByText('No data yet')).toBeNull()
   })
 
-  it('says No data yet when nothing is due', () => {
-    render(<TodayTasksWidget />)
-    expect(screen.getByText('No data yet')).toBeTruthy()
+  it('prints the row count when a blocked task is due today', () => {
+    hooks.useTodayTasks.mockReturnValue(ready([rows[0]]))
+    const { container } = render(<TodayTasksWidget />)
+    expect(container.textContent).toBe('1')
+  })
+
+  it('prints the whole count with no list and no Open button', () => {
+    hooks.useTodayTasks.mockReturnValue(ready(rows))
+    const { container } = render(<TodayTasksWidget />)
+
+    expect(container.textContent).toBe('3')
     expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Open / })).toBeNull()
+    expect(screen.queryByText('Overdue report')).toBeNull()
+    expect(screen.queryByText('Blocked today')).toBeNull()
+  })
+
+  it('still says Loading... while the read is in flight', () => {
+    hooks.useTodayTasks.mockReturnValue({ data: undefined, isLoading: true, error: null })
+    render(<TodayTasksWidget />)
+    expect(screen.getByText('Loading...')).toBeTruthy()
   })
 
   it('shows the error line when the read fails', () => {
@@ -122,6 +193,224 @@ describe('ReviewInboxWidget', () => {
     expect(screen.getByText('Beta LLC')).toBeTruthy()
     expect(screen.getByText('Nov 22, 2026')).toBeTruthy()
     expect(screen.getByText('Dec 1, 2026')).toBeTruthy()
+  })
+
+  it('opens the shared read-only TaskDetail sheet for a review row', async () => {
+    hooks.useReviewInbox.mockReturnValue(ready(rows))
+    taskHooks.useTask.mockReturnValue(ready({ id: 1009, title: 'Oldest review' }))
+    render(<ReviewInboxWidget />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Oldest review' }))
+
+    await waitFor(() => {
+      const last = detailMock.calls.at(-1)
+      expect(last?.open).toBe(true)
+      expect(last?.task?.id).toBe(1009)
+      expect(last?.onEdit).toBeUndefined()
+      // The sheet gets the same approve and deny the list buttons call.
+      expect(typeof last?.onApprove).toBe('function')
+      expect(typeof last?.onDeny).toBe('function')
+    })
+  })
+
+  it('writes through the sheet approve and deny the list already uses', async () => {
+    hooks.useReviewInbox.mockReturnValue(ready(rows))
+    taskHooks.useTask.mockReturnValue(ready({ id: 1009, title: 'Oldest review' }))
+    render(<ReviewInboxWidget />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Oldest review' }))
+    await waitFor(() => expect(detailMock.calls.at(-1)?.onApprove).toBeTypeOf('function'))
+    const sheet = detailMock.calls.at(-1)!
+
+    await sheet.onApprove?.(1009)
+    expect(mutations.update).toHaveBeenCalledWith({ id: 1009, status: 'done' })
+    expect(mutations.event).toHaveBeenCalledWith({
+      task_id: 1009,
+      actor: 'human',
+      kind: 'comment',
+      body: 'Approved.',
+    })
+
+    mutations.update.mockClear()
+    mutations.event.mockClear()
+
+    // A blank note inside the sheet is not a deny: nothing writes.
+    await sheet.onDeny?.(1009, '   ')
+    expect(mutations.update).not.toHaveBeenCalled()
+    expect(mutations.event).not.toHaveBeenCalled()
+
+    await sheet.onDeny?.(1009, ' Add the audit date. ')
+    expect(mutations.update).toHaveBeenCalledWith({
+      id: 1009,
+      status: 'todo',
+      assigned_to: 'bob',
+    })
+    expect(mutations.event).toHaveBeenCalledWith({
+      task_id: 1009,
+      actor: 'human',
+      kind: 'comment',
+      body: 'Sent back: Add the audit date.',
+    })
+  })
+
+  it('shows Approve and Deny inside the real sheet and blocks an empty deny', async () => {
+    const { TaskDetail: RealTaskDetail } = await vi.importActual<
+      typeof import('@/components/tasks/TaskDetail')
+    >('@/components/tasks/TaskDetail')
+    const onApprove = vi.fn()
+    const onDeny = vi.fn()
+
+    render(
+      <RealTaskDetail
+        task={
+          {
+            id: 1009,
+            title: 'Oldest review',
+            status: 'review',
+            priority: 'medium',
+            assigned_to: 'human',
+            due_date: null,
+            description: null,
+            notes: null,
+            wpa_businesses: null,
+            wpa_contracts: null,
+          } as never
+        }
+        open
+        onOpenChange={vi.fn()}
+        onApprove={onApprove}
+        onDeny={onDeny}
+        actionError="Could not approve that task."
+      />,
+    )
+
+    expect(screen.getByRole('alert').textContent).toBe('Could not approve that task.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(onApprove).toHaveBeenCalledWith(1009)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
+    const note = screen.getByRole('textbox', { name: 'Why send back' })
+    expect(note).toBeTruthy()
+
+    const sendBack = screen.getByRole('button', { name: 'Send back' }) as HTMLButtonElement
+    expect(sendBack.disabled).toBe(true)
+    fireEvent.click(sendBack)
+    expect(onDeny).not.toHaveBeenCalled()
+
+    fireEvent.change(note, { target: { value: 'Add the audit date.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send back' }))
+    expect(onDeny).toHaveBeenCalledWith(1009, 'Add the audit date.')
+  })
+
+  it('shows Could not approve that task when the update fails', async () => {
+    hooks.useReviewInbox.mockReturnValue(ready(rows))
+    mutations.update.mockRejectedValueOnce(new Error('no write'))
+    render(<ReviewInboxWidget />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve Oldest review' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe('Could not approve that task.'),
+    )
+    expect(mutations.event).not.toHaveBeenCalled()
+  })
+
+  it('shows Could not approve that task inside the open sheet when its approve fails', async () => {
+    hooks.useReviewInbox.mockReturnValue(ready(rows))
+    taskHooks.useTask.mockReturnValue(ready({ id: 1009, title: 'Oldest review' }))
+    render(<ReviewInboxWidget />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Oldest review' }))
+    await waitFor(() => expect(typeof detailMock.calls.at(-1)?.onApprove).toBe('function'))
+
+    mutations.update.mockRejectedValueOnce(new Error('no write'))
+    await detailMock.calls.at(-1)!.onApprove!(1009)
+
+    await waitFor(() =>
+      expect(detailMock.calls.at(-1)?.actionError).toBe('Could not approve that task.'),
+    )
+    expect(mutations.event).not.toHaveBeenCalled()
+  })
+
+  it('approves a task with status done and then an Approved event', async () => {
+    hooks.useReviewInbox.mockReturnValue(ready(rows))
+    render(<ReviewInboxWidget />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve Oldest review' }))
+
+    await waitFor(() => expect(mutations.event).toHaveBeenCalledTimes(1))
+    expect(mutations.update).toHaveBeenCalledWith({ id: 1009, status: 'done' })
+    expect(mutations.event).toHaveBeenCalledWith({
+      task_id: 1009,
+      actor: 'human',
+      kind: 'comment',
+      body: 'Approved.',
+    })
+    expect(mutations.update.mock.calls[0][0]).not.toHaveProperty('notes')
+    expect(mutations.update.mock.invocationCallOrder[0]).toBeLessThan(
+      mutations.event.mock.invocationCallOrder[0],
+    )
+    // The dashboard view is refreshed after the decision.
+    expect(queryClientMock.invalidateQueries).toHaveBeenCalled()
+  })
+
+  it('blocks deny until a note is written', () => {
+    hooks.useReviewInbox.mockReturnValue(ready(rows))
+    render(<ReviewInboxWidget />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deny Oldest review' }))
+
+    const sendBack = screen.getByRole('button', { name: 'Send back' }) as HTMLButtonElement
+    expect(sendBack.disabled).toBe(true)
+    fireEvent.click(sendBack)
+    expect(mutations.update).not.toHaveBeenCalled()
+    expect(mutations.event).not.toHaveBeenCalled()
+  })
+
+  it('sends a task back to bob with a required Sent back note', async () => {
+    hooks.useReviewInbox.mockReturnValue(ready(rows))
+    render(<ReviewInboxWidget />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deny Oldest review' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note for Oldest review' }), {
+      target: { value: 'Add the audit date.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send back' }))
+
+    await waitFor(() => expect(mutations.event).toHaveBeenCalledTimes(1))
+    expect(mutations.update).toHaveBeenCalledWith({
+      id: 1009,
+      status: 'todo',
+      assigned_to: 'bob',
+    })
+    expect(mutations.event).toHaveBeenCalledWith({
+      task_id: 1009,
+      actor: 'human',
+      kind: 'comment',
+      body: 'Sent back: Add the audit date.',
+    })
+    expect(mutations.update.mock.calls[0][0]).not.toHaveProperty('notes')
+  })
+
+  it('adds a note without changing the status', async () => {
+    hooks.useReviewInbox.mockReturnValue(ready(rows))
+    render(<ReviewInboxWidget />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Note Oldest review' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note for Oldest review' }), {
+      target: { value: 'Looks good to me.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
+
+    await waitFor(() => expect(mutations.event).toHaveBeenCalledTimes(1))
+    expect(mutations.update).not.toHaveBeenCalled()
+    expect(mutations.event).toHaveBeenCalledWith({
+      task_id: 1009,
+      actor: 'human',
+      kind: 'comment',
+      body: 'Looks good to me.',
+    })
   })
 
   it('says No company when the task has no company', () => {
@@ -270,9 +559,12 @@ describe('registry wiring', () => {
       />,
     )
 
-    // The bodies are lazy imports, so they appear after the first paint.
+    // The bodies are lazy imports, so they appear after the first paint. The
+    // tasks card is one number now, so it has no table.
     await waitFor(() =>
-      expect(document.querySelector('article[data-widget="today_tasks"] table')).toBeTruthy(),
+      expect(
+        document.querySelector('article[data-widget="today_tasks"] [data-card-body]')?.textContent,
+      ).toBe('1'),
     )
     await waitFor(() =>
       expect(document.querySelector('article[data-widget="review_inbox"] table')).toBeTruthy(),
@@ -281,7 +573,7 @@ describe('registry wiring', () => {
       expect(document.querySelector('article[data-widget="bob_activity"] table')).toBeTruthy(),
     )
 
-    expect(document.querySelector('article[data-widget="today_tasks"]')?.textContent).toContain(
+    expect(document.querySelector('article[data-widget="today_tasks"]')?.textContent).not.toContain(
       'Overdue by 3 days',
     )
     expect(document.querySelector('article[data-widget="review_inbox"]')?.textContent).toContain(

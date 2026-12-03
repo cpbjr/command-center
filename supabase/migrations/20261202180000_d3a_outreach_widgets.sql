@@ -1,5 +1,7 @@
 -- Dashboard D3a: outreach widget sources.
--- Additive only. Nothing dropped, nothing rewritten. Safe to apply twice.
+-- Additive in effect. The one function this file owns is dropped and recreated
+-- (a later migration widens its return table); every other object is additive.
+-- Safe to apply twice.
 --
 -- Two objects:
 --   wpa.f_weekly_outreach(from_date, to_date)  first touches and all touches,
@@ -24,6 +26,10 @@
 begin;
 
 -- 1. weekly outreach: first touches and total touches per Denver Monday week.
+-- Dropped before create so this file still replays cleanly after a later
+-- migration (D7) widens the return table.
+drop function if exists wpa.f_weekly_outreach(date, date);
+
 create or replace function wpa.f_weekly_outreach(
   from_date date,
   to_date date

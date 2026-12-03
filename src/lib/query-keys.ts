@@ -29,6 +29,7 @@ export const queryKeys = {
     all: ['tasks'] as const,
     list: (categoryFilter?: string, contractId?: number, businessId?: string) =>
       ['tasks', categoryFilter, contractId, businessId] as const,
+    detail: (taskId: number | null) => ['tasks', 'detail', taskId] as const,
     byProject: (projectId: number | null) => ['tasks', { projectId }] as const,
     templates: () => ['tasks', 'templates'] as const,
     openCountsByContract: () => ['tasks', 'open-counts-by-contract'] as const,

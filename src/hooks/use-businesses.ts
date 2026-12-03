@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { queryKeys, businessCacheRoots } from '@/lib/query-keys'
 import type { LifecycleStage } from '@/lib/lifecycle'
+import type { LeadSource } from '@/lib/lead-source'
 
 // est_monthly_value lives on wpa_businesses but is not in database.types.ts or
 // the businesses view yet, so the two value hooks read the base table through
@@ -37,6 +38,7 @@ export interface Business {
   latest_score: number | null
   notes: string
   folder_path: string | null
+  lead_source: LeadSource | null
 }
 
 export interface BusinessAudit {
@@ -59,6 +61,7 @@ export interface UseBusinessesOptions {
   search: string
   category: string
   noWebsite: boolean
+  leadSource: LeadSource | ''
 }
 
 export interface BusinessesResult {
@@ -67,7 +70,7 @@ export interface BusinessesResult {
 }
 
 export function useBusinesses(options: UseBusinessesOptions) {
-  const { page, pageSize, stageFilter, scoreRange, search, category, noWebsite } = options
+  const { page, pageSize, stageFilter, scoreRange, search, category, noWebsite, leadSource } = options
   const from = page * pageSize
   const to = from + pageSize - 1
 
@@ -96,6 +99,10 @@ export function useBusinesses(options: UseBusinessesOptions) {
 
       if (noWebsite) {
         query = query.or('website_url.is.null,website_url.eq.')
+      }
+
+      if (leadSource) {
+        query = query.eq('lead_source', leadSource)
       }
 
       const [minScore, maxScore] = scoreRange
@@ -261,6 +268,26 @@ export function useUpdateBusinessFolderPath() {
       const { error } = await supabase
         .from('wpa_businesses')
         .update({ folder_path })
+        .eq('id', id)
+
+      if (error) throw error
+    },
+    onSuccess: () => {
+      invalidateBusinessCaches(queryClient)
+    },
+  })
+}
+
+// The lead source picklist lives on the base table. Clearing the select saves
+// null, which the database check allows.
+export function useUpdateBusinessLeadSource() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ id, lead_source }: { id: string; lead_source: LeadSource | null }) => {
+      const { error } = await supabase
+        .from('wpa_businesses')
+        .update({ lead_source })
         .eq('id', id)
 
       if (error) throw error

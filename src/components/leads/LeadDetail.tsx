@@ -29,6 +29,7 @@ import { ConvertToClientDialog } from './ConvertToClientDialog'
 import { type Business, useBusinessAudit, useBusinessValue, useMoveToStage, useMarkDropped, useEndEngagement, useUpdateBusinessNotes, useUpdateBusinessFolderPath, useDeleteBusiness } from '@/hooks/use-businesses'
 import { AuditTriggerButton } from './AuditTriggerButton'
 import { EstimatedValueField } from './EstimatedValueField'
+import { LeadSourceField } from './LeadSourceField'
 import { ContactList } from '@/components/contacts/ContactList'
 import { EntityTaskList } from '@/components/tasks/EntityTaskList'
 import { ActivityFeed } from '@/components/shared/ActivityFeed'
@@ -288,6 +289,14 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                       key={business.id}
                       businessId={business.id}
                       value={estimatedValue ?? null}
+                    />
+
+                    {/* One optional company field: how the lead reached us.
+                        Saves as soon as a value is picked. */}
+                    <LeadSourceField
+                      key={`lead-source-${business.id}`}
+                      businessId={business.id}
+                      value={business.lead_source ?? null}
                     />
 
                     {/* Standing notes — persistent context about the business,

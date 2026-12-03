@@ -16,11 +16,13 @@
 --                    dash-out-boundary2 text at 00:30 Monday 01-13
 --                    dash-out-appt-three booked 01-15, scheduled 02-03
 --   week 2020-01-20  dash-out-new call and email           one first touch
---                    dash-out-meeting meeting              not a touch
+--                    dash-out-meeting meeting              a touch and an appointment
 --                    dash-out-note note                    not a touch
 --                    dash-out-stage stage_change           not a touch
 --   week 2020-01-27  dash-out-appt appointment on 01-28
 --                    dash-out-appt-two, occurred_at null, scheduled_for 01-29
+--   week 2020-02-03  dash-out-both meeting 02-04 and appointment 02-05
+--                    both names for one thing count (I12)
 --
 -- User A is a books member. User B is signed in and not a books member: these
 -- two functions read wpa only, so B sees the same rows as A.
@@ -41,7 +43,8 @@ insert into wpa.wpa_businesses (id, name, lifecycle_stage) values
   ('dash-out-note',      'Outreach Note',      'lead'),
   ('dash-out-stage',     'Outreach Stage',     'lead'),
   ('dash-out-boundary',  'Outreach Boundary',  'lead'),
-  ('dash-out-boundary2', 'Outreach Boundary 2','lead')
+  ('dash-out-boundary2', 'Outreach Boundary 2','lead'),
+  ('dash-out-both',      'Outreach Both',      'lead')
 on conflict (id) do nothing;
 
 delete from wpa.wpa_activity where business_id like 'dash-out-%';
@@ -58,7 +61,9 @@ insert into wpa.wpa_activity (business_id, type, summary, occurred_at) values
   ('dash-out-new',        'email', 'dash-out new email', timestamptz '2020-01-22 15:00:00+00'),
   ('dash-out-meeting',    'meeting', 'dash-out meeting', timestamptz '2020-01-21 15:00:00+00'),
   ('dash-out-note',       'note', 'dash-out note',       timestamptz '2020-01-21 15:00:00+00'),
-  ('dash-out-stage',      'stage_change', 'Stage moved to lead', timestamptz '2020-01-21 15:00:00+00');
+  ('dash-out-stage',      'stage_change', 'Stage moved to lead', timestamptz '2020-01-21 15:00:00+00'),
+  -- week 2020-02-03: one meeting and one appointment, both counted in I12
+  ('dash-out-both',       'meeting', 'dash-out both meeting', timestamptz '2020-02-04 15:00:00+00');
 
 -- Appointment fixtures need the type value and scheduled_for, both from
 -- 20261202120000. Before that migration the red run must fail in I1 on the
@@ -92,12 +97,16 @@ begin
     (business_id, type, summary, occurred_at, scheduled_for, created_at)
   values
     ('dash-out-appt-two', 'appointment', 'dash-out appointment booked only',
-     null, timestamptz '2020-01-29 16:00:00+00', timestamptz '2019-12-01 15:00:00+00');
+     null, timestamptz '2020-01-29 16:00:00+00', timestamptz '2019-12-01 15:00:00+00'),
+    -- week 2020-02-03: the appointment half of the I12 pair
+    ('dash-out-both', 'appointment', 'dash-out both appointment',
+     timestamptz '2020-02-05 15:00:00+00', null, timestamptz '2020-02-05 15:00:00+00');
 end $$;
 
 -- ------------------------------------------------------------------- I1
--- Week of 2020-01-20: the new company has one first touch and two touches in
--- total, and a meeting, a note and a stage change never count.
+-- Week of 2020-01-20: the new company and the meeting company are two first
+-- touches, and the call, the email and the meeting are three touches. A note
+-- and a stage change never count.
 
 select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
 set role authenticated;
@@ -119,11 +128,11 @@ begin
   if v_rows.week_start is distinct from date '2020-01-20' then
     raise exception 'I1: week_start is %, expected Monday 2020-01-20', v_rows.week_start;
   end if;
-  if v_rows.first_touches <> 1 then
-    raise exception 'I1: first_touches is %, expected 1 (the new company)', v_rows.first_touches;
+  if v_rows.first_touches <> 2 then
+    raise exception 'I1: first_touches is %, expected 2 (the new company and the meeting)', v_rows.first_touches;
   end if;
-  if v_rows.total_touches <> 2 then
-    raise exception 'I1: total_touches is %, expected 2 (call and email)', v_rows.total_touches;
+  if v_rows.total_touches <> 3 then
+    raise exception 'I1: total_touches is %, expected 3 (call, email and meeting)', v_rows.total_touches;
   end if;
 end $$;
 \echo ok: I1
@@ -229,11 +238,11 @@ begin
   ] then
     raise exception 'I4: weeks read as %, expected four Mondays', v_weeks;
   end if;
-  if v_firsts is distinct from array[2, 2, 1, 1] then
-    raise exception 'I4: first_touches read as %, expected {2,2,1,1}', v_firsts;
+  if v_firsts is distinct from array[2, 2, 2, 1] then
+    raise exception 'I4: first_touches read as %, expected {2,2,2,1}', v_firsts;
   end if;
-  if v_totals is distinct from array[2, 3, 2, 1] then
-    raise exception 'I4: total_touches read as %, expected {2,3,2,1}', v_totals;
+  if v_totals is distinct from array[2, 3, 3, 1] then
+    raise exception 'I4: total_touches read as %, expected {2,3,3,1}', v_totals;
   end if;
 
   -- An empty range still returns one row per week, all zeros.
@@ -306,10 +315,10 @@ begin
   ] then
     raise exception 'I6: weeks read as %, expected four Mondays', v_weeks;
   end if;
-  -- 01-15 booking, then 01-28 held and 01-29 scheduled-only. The 02-03
-  -- scheduled date of the first one is ignored because occurred_at is set.
-  if v_counts is distinct from array[0, 1, 0, 2] then
-    raise exception 'I6: appointments read as %, expected {0,1,0,2}', v_counts;
+  -- 01-15 booking, 01-21 meeting, then 01-28 held and 01-29 scheduled-only.
+  -- Both names for a meeting count.
+  if v_counts is distinct from array[0, 1, 1, 2] then
+    raise exception 'I6: appointments read as %, expected {0,1,1,2}', v_counts;
   end if;
 
   -- Clamped window: the 01-28 booking is inside, the scheduled-only 01-29
@@ -336,14 +345,14 @@ declare
 begin
   select array_agg(w.total_touches order by w.week_start) into v_totals
   from wpa.f_weekly_outreach(date '2020-01-06', date '2020-02-02') w;
-  if v_totals is distinct from array[2, 3, 2, 1] then
-    raise exception 'I7: user B read total_touches %, expected {2,3,2,1}', v_totals;
+  if v_totals is distinct from array[2, 3, 3, 1] then
+    raise exception 'I7: user B read total_touches %, expected {2,3,3,1}', v_totals;
   end if;
 
   select array_agg(a.appointments order by a.week_start) into v_appts
   from wpa.f_appointments(date '2020-01-06', date '2020-02-02') a;
-  if v_appts is distinct from array[0, 1, 0, 2] then
-    raise exception 'I7: user B read appointments %, expected {0,1,0,2}', v_appts;
+  if v_appts is distinct from array[0, 1, 1, 2] then
+    raise exception 'I7: user B read appointments %, expected {0,1,1,2}', v_appts;
   end if;
 end $$;
 \echo ok: I7
@@ -410,6 +419,69 @@ begin
   end if;
 end $$;
 \echo ok: I9
+
+-- ------------------------------------------------------------------- I11
+-- Calls per week: only type = 'call' counts, one figure per Denver Monday
+-- week. The four fixture weeks hold one call each except the last.
+
+reset role;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+set role authenticated;
+
+do $$
+declare
+  v_calls int[];
+  v_one int;
+begin
+  select array_agg(w.calls order by w.week_start) into v_calls
+  from wpa.f_weekly_outreach(date '2020-01-06', date '2020-02-02') w;
+
+  if v_calls is distinct from array[1, 1, 1, 0] then
+    raise exception 'I11: calls read as %, expected {1,1,1,0}', v_calls;
+  end if;
+
+  select w.calls into v_one
+  from wpa.f_weekly_outreach(date '2020-01-20', date '2020-01-26') w;
+  if v_one <> 1 then
+    raise exception 'I11: the 01-20 week read % calls, expected 1', v_one;
+  end if;
+end $$;
+\echo ok: I11
+
+-- ------------------------------------------------------------------- I12
+-- Item 7: one meeting and one appointment in the same week are BOTH touches
+-- and BOTH appointments. Two names exist because the activity form writes
+-- appointment while older rows carry meeting.
+
+reset role;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+set role authenticated;
+
+do $$
+declare
+  v_rows record;
+  v_appts int;
+begin
+  select * into v_rows
+  from wpa.f_weekly_outreach(date '2020-02-03', date '2020-02-09');
+
+  if v_rows.first_touches <> 1 then
+    raise exception 'I12: first_touches is %, expected 1 (the meeting is the first touch)', v_rows.first_touches;
+  end if;
+  if v_rows.total_touches <> 2 then
+    raise exception 'I12: total_touches is %, expected 2 (meeting and appointment)', v_rows.total_touches;
+  end if;
+  if v_rows.calls <> 0 then
+    raise exception 'I12: calls is %, expected 0', v_rows.calls;
+  end if;
+
+  select a.appointments into v_appts
+  from wpa.f_appointments(date '2020-02-03', date '2020-02-09') a;
+  if v_appts <> 2 then
+    raise exception 'I12: appointments is %, expected 2 (meeting and appointment)', v_appts;
+  end if;
+end $$;
+\echo ok: I12
 
 -- ------------------------------------------------------------------ I10
 -- The second half of the activity logger path: an appointment row takes a

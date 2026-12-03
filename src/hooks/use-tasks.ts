@@ -48,6 +48,25 @@ export type TaskInsert = {
 
 export type TaskUpdate = Partial<TaskInsert> & { id: number }
 
+// One task by id, with the same joins as the list. The dashboard sheets open
+// this instead of loading the whole task list.
+export function useTask(taskId: number | null) {
+  return useQuery<Task | null>({
+    queryKey: queryKeys.tasks.detail(taskId),
+    enabled: taskId != null,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('wpa_tasks')
+        .select('*, wpa_contracts(id, wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)), wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)')
+        .eq('id', taskId!)
+        .maybeSingle()
+
+      if (error) throw error
+      return (data as Task | null) ?? null
+    },
+  })
+}
+
 export function useTasks(categoryFilter?: string, contractId?: number, businessId?: string) {
   return useQuery<Task[]>({
     queryKey: queryKeys.tasks.list(categoryFilter, contractId, businessId),

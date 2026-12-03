@@ -1,5 +1,5 @@
 import { useCashRunway } from '@/hooks/use-money-widgets'
-import { formatMoney, formatMonths, hasCashRunway } from '@/lib/money-widgets'
+import { formatMonths, formatWholeDollars, hasCashRunway } from '@/lib/money-widgets'
 
 // Cash and runway: the Business Checking balance, the trailing three-month
 // burn and the runway in months. When burn is 0 or cash is not above 0 the
@@ -32,7 +32,7 @@ export default function CashRunwayWidget() {
             Cash
           </th>
           <td className="py-1 text-right tabular-nums text-text-primary">
-            {formatMoney(data.cash)}
+            {formatWholeDollars(data.cash)}
           </td>
         </tr>
         <tr className="border-b border-border-subtle">
@@ -40,7 +40,7 @@ export default function CashRunwayWidget() {
             Burn (3 months)
           </th>
           <td className="py-1 text-right tabular-nums text-text-primary">
-            {formatMoney(data.burn_3mo)}
+            {formatWholeDollars(data.burn_3mo)}
           </td>
         </tr>
         <tr>
