@@ -234,6 +234,7 @@ def test_live_selects_omit_dropped_columns():
 
     assert "contact_status" not in BUSINESS_COLUMNS
     assert "lifecycle_stage" in BUSINESS_COLUMNS
+    assert "lead_source" in BUSINESS_COLUMNS
     assert "client_id" not in CONTACT_COLUMNS
     assert "client_id" not in TASK_COLUMNS
 
