@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  currentMonthName,
+  currentMonthStart,
   formatDate,
   formatDays,
   formatHours,
   formatMoney,
   formatMonth,
   formatMonths,
+  formatWholeDollars,
   hasCashRunway,
   hasExpenses,
   hasHourlyRate,
@@ -17,6 +20,7 @@ import {
   sortOverdueInvoiceRows,
   sortPnlRows,
   sortRevenueByClientRows,
+  sumExpensesForMonth,
 } from './money-widgets'
 
 describe('formatMonth', () => {
@@ -54,6 +58,27 @@ describe('formatMoney', () => {
   })
 })
 
+describe('formatWholeDollars', () => {
+  it('rounds half up to the nearest dollar', () => {
+    expect(formatWholeDollars(1237.5)).toBe('$1,238')
+    expect(formatWholeDollars(1237.49)).toBe('$1,237')
+  })
+
+  it('prints a real zero without cents', () => {
+    expect(formatWholeDollars(0)).toBe('$0')
+  })
+
+  it('keeps the minus sign on a negative figure', () => {
+    expect(formatWholeDollars(-100.4)).toBe('-$100')
+  })
+
+  it('says No data yet when the value is missing', () => {
+    expect(formatWholeDollars(null)).toBe('No data yet')
+    expect(formatWholeDollars(undefined)).toBe('No data yet')
+    expect(formatWholeDollars('')).toBe('No data yet')
+  })
+})
+
 describe('sortPnlRows', () => {
   it('puts the newest month first', () => {
     const rows = [
@@ -83,6 +108,43 @@ describe('sortExpenseRows', () => {
       '2026-01-01 Office',
       '2026-01-01 Software',
     ])
+  })
+})
+
+describe('expenses this month', () => {
+  it('names the current Denver month', () => {
+    expect(currentMonthStart(new Date('2026-12-02T12:00:00Z'))).toBe('2026-12-01')
+    expect(currentMonthName(new Date('2026-12-02T12:00:00Z'))).toBe('December')
+    // 19:00 on Dec 31 in Denver, already New Year's Day in UTC.
+    expect(currentMonthStart(new Date('2027-01-01T02:00:00Z'))).toBe('2026-12-01')
+    expect(currentMonthName(new Date('2027-01-01T02:00:00Z'))).toBe('December')
+  })
+
+  it('sums only the current month and keeps the cents', () => {
+    const rows = [
+      { month: '2026-11-01', category: 'Office', amount: 50 },
+      { month: '2026-12-01', category: 'Software', amount: 100 },
+      { month: '2026-12-01', category: 'Office', amount: '75.50' },
+    ]
+    expect(sumExpensesForMonth(rows, '2026-12-01')).toBe(175.5)
+  })
+
+  it('is a real zero when other months have rows but this month has none', () => {
+    const rows = [
+      { month: '2026-10-01', category: 'Office', amount: 75 },
+      { month: '2026-11-01', category: 'Software', amount: 100 },
+    ]
+    expect(sumExpensesForMonth(rows, '2026-12-01')).toBe(0)
+    expect(formatMoney(sumExpensesForMonth(rows, '2026-12-01'))).toBe('$0.00')
+  })
+
+  it('is a real zero for an empty table', () => {
+    expect(sumExpensesForMonth([], '2026-12-01')).toBe(0)
+  })
+
+  it('treats a null amount as nothing added', () => {
+    const rows = [{ month: '2026-12-01', category: 'Office', amount: null }]
+    expect(sumExpensesForMonth(rows, '2026-12-01')).toBe(0)
   })
 })
 

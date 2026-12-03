@@ -149,6 +149,23 @@ describe('PipelineValueWidget', () => {
     expect(screen.getByText('6')).toBeTruthy()
   })
 
+  it('prints every stage and the total as whole dollars, rounding half up', () => {
+    hooks.usePipelineValue.mockReturnValue(
+      ready([
+        { stage: 'lead', companies: 3, est_monthly_value: 1000.49 },
+        { stage: 'identified', companies: 2, est_monthly_value: 2250.5 },
+      ]),
+    )
+    render(<PipelineValueWidget />)
+
+    expect(screen.getByText('$1,000')).toBeTruthy()
+    expect(screen.getByText('$2,251')).toBeTruthy()
+    // 1000.49 + 2250.5 = 3250.99, rounded once for the total row.
+    expect(screen.getByText('$3,251')).toBeTruthy()
+    expect(screen.queryByText('$2,250.50')).toBeNull()
+    expect(screen.queryByText('$1,000.49')).toBeNull()
+  })
+
   it('says No data yet when every stage estimate is null', () => {
     hooks.usePipelineValue.mockReturnValue(
       ready(rows.map((row) => ({ ...row, est_monthly_value: null }))),

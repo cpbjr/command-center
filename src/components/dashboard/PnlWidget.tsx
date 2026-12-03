@@ -1,5 +1,5 @@
 import { usePnl } from '@/hooks/use-money-widgets'
-import { formatMoney, formatMonth, hasPnl, sortPnlRows } from '@/lib/money-widgets'
+import { formatMonth, formatWholeDollars, hasPnl, sortPnlRows } from '@/lib/money-widgets'
 
 // Profit and loss: one row per month with activity. Revenue, expenses, net and
 // the owner-paid share as "Owed to you". A negative net prints plainly.
@@ -52,16 +52,16 @@ export default function PnlWidget() {
               {formatMonth(row.month)}
             </th>
             <td className="py-1 text-right tabular-nums text-text-primary">
-              {formatMoney(row.revenue)}
+              {formatWholeDollars(row.revenue)}
             </td>
             <td className="py-1 text-right tabular-nums text-text-secondary">
-              {formatMoney(row.expenses)}
+              {formatWholeDollars(row.expenses)}
             </td>
             <td className="py-1 text-right tabular-nums text-text-primary">
-              {formatMoney(row.net)}
+              {formatWholeDollars(row.net)}
             </td>
             <td className="py-1 text-right tabular-nums text-text-secondary">
-              {formatMoney(row.owed_to_owner)}
+              {formatWholeDollars(row.owed_to_owner)}
             </td>
           </tr>
         ))}

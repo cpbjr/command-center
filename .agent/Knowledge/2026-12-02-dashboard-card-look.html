@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard card mock</title>
+  <link rel="stylesheet" href="wpa-brand.css">
+  <style>
+    html, body { margin: 0; background: var(--parchment); color: var(--text-primary); }
+    body { font-family: var(--font-sans); padding: 24px; }
+    .note { font-size: 12px; color: var(--text-tertiary); margin: 0 0 16px; max-width: 720px; }
+    .board { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+    .card {
+      width: 320px;
+      background: var(--warmwhite);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+    }
+    .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    h1 {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    .grip {
+      width: 28px;
+      height: 28px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      display: grid;
+      place-items: center;
+      color: var(--text-tertiary);
+      font-size: 14px;
+    }
+    .track {
+      margin-top: 16px;
+      height: 180px;
+      background: var(--cream);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+    .fill { height: 100%; width: 66.67%; background: var(--pine-deep); }
+    .under {
+      margin: 12px 0 0;
+      font-family: var(--font-serif);
+      font-size: 20px;
+      line-height: 1.2;
+    }
+    .meta { margin: 4px 0 0; font-size: 12px; color: var(--text-tertiary); }
+    .num {
+      margin: 28px 0 8px;
+      font-family: var(--font-serif);
+      font-size: 56px;
+      line-height: 0.9;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+    .list { margin: 16px 0 0; padding: 0; list-style: none; }
+    .list li {
+      padding: 8px 0;
+      border-top: 1px solid var(--border-light);
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <p class="note">Sample figures. No card explains itself. The calls bar stays. A single figure is the card. Lists stay lists, without the sentence under the title.</p>
+  <div class="board">
+    <article class="card">
+      <div class="head">
+        <h1>Weekly outreach</h1>
+        <span class="grip" aria-hidden="true">⋮⋮</span>
+      </div>
+      <div class="track" role="img" aria-label="6 calls made of 9 due today">
+        <div class="fill"></div>
+      </div>
+      <p class="under">6 of 9 due today</p>
+      <p class="meta">Week target 15</p>
+    </article>
+
+    <article class="card">
+      <div class="head">
+        <h1>Appointments booked</h1>
+        <span class="grip" aria-hidden="true">⋮⋮</span>
+      </div>
+      <p class="num">2</p>
+      <p class="meta">This week</p>
+    </article>
+
+    <article class="card">
+      <div class="head">
+        <h1>Monthly recurring revenue</h1>
+        <span class="grip" aria-hidden="true">⋮⋮</span>
+      </div>
+      <p class="num">$4,200</p>
+    </article>
+
+    <article class="card">
+      <div class="head">
+        <h1>Monthly expenses</h1>
+        <span class="grip" aria-hidden="true">⋮⋮</span>
+      </div>
+      <p class="num">$1,840</p>
+      <p class="meta">December</p>
+    </article>
+
+    <article class="card">
+      <div class="head">
+        <h1>Today's tasks</h1>
+        <span class="grip" aria-hidden="true">⋮⋮</span>
+      </div>
+      <ul class="list">
+        <li>Call Peppershock</li>
+        <li>Send the proposal</li>
+      </ul>
+    </article>
+  </div>
+</body>
+</html>

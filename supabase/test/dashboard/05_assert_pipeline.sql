@@ -14,22 +14,24 @@
 -- Fixtures use fixed February and March 2020 dates. Denver is MST (UTC-7)
 -- through them, so there is no daylight-saving edge in the checks.
 --
---   dash-pipe-web-1     Referral, lead:          call 02-03, appointment 02-13
+--   dash-pipe-web-1     referral, lead:          call 02-03, appointment 02-13
 --                                               (scheduled_for, 10 days)
---   dash-pipe-web-2     Referral, client:        call 02-01, client 02-11
+--   dash-pipe-web-2     referral, client:        call 02-01, client 02-11
 --                                               (history, 10 days)
---   dash-pipe-ended     Referral, relationship_ended: company only
---   dash-pipe-google-1  Google, new_prospect:    email 02-03, appointment 02-23
+--   dash-pipe-ended     referral, relationship_ended: company only
+--   dash-pipe-google-1  maps_scan, new_prospect: email 02-03, appointment 02-23
 --                                               (20 days)
---   dash-pipe-google-2  Google, client:          email 02-01, client 02-15
+--   dash-pipe-google-2  maps_scan, client:       email 02-01, client 02-15
 --                                               (history, 14 days)
---   dash-pipe-none      no source, identified:   estimated value 250
---   dash-pipe-empty     empty source, lead
---   dash-pipe-flyer     Flyer, identified:       call 02-10, no appointment
---   dash-pipe-tz        Flyer, lead:             text at 23:30 Denver on 02-03,
+--   dash-pipe-none      null source, identified: estimated value 250
+--   dash-pipe-empty     null source, lead
+--                       (the D8 check forbids an empty string, so both empty
+--                       cases are seeded as null)
+--   dash-pipe-flyer     event, identified:       call 02-10, no appointment
+--   dash-pipe-tz        event, lead:             text at 23:30 Denver on 02-03,
 --                                               appointment 00:30 Denver on 02-05
 --                                               (2 Denver days, 1 UTC day)
---   dash-pipe-appt-only Event, identified:       appointment 03-01, so the
+--   dash-pipe-appt-only inbound, identified:     appointment 03-01, so the
 --                                               appointment is its first touch
 --                                               (0 days)
 --
@@ -62,22 +64,24 @@ begin
   insert into wpa.wpa_businesses
     (id, name, lifecycle_stage, lead_source, est_monthly_value)
   values
-    ('dash-pipe-web-1',    'Pipeline Web One',      'lead',               'Referral', 1000),
-    ('dash-pipe-web-2',    'Pipeline Web Two',      'client',             'Referral', null),
-    ('dash-pipe-ended',    'Pipeline Ended',        'relationship_ended', 'Referral', null),
-    ('dash-pipe-google-1', 'Pipeline Google One',   'new_prospect',       'Google',   null),
-    ('dash-pipe-google-2', 'Pipeline Google Two',   'client',             'Google',   null),
+    ('dash-pipe-web-1',    'Pipeline Web One',      'lead',               'referral', 1000),
+    ('dash-pipe-web-2',    'Pipeline Web Two',      'client',             'referral', null),
+    ('dash-pipe-ended',    'Pipeline Ended',        'relationship_ended', 'referral', null),
+    ('dash-pipe-google-1', 'Pipeline Google One',   'new_prospect',       'maps_scan', null),
+    ('dash-pipe-google-2', 'Pipeline Google Two',   'client',             'maps_scan', null),
     ('dash-pipe-none',     'Pipeline No Source',    'identified',         null,       250),
-    ('dash-pipe-empty',    'Pipeline Empty Source', 'lead',               '',         null),
-    ('dash-pipe-flyer',    'Pipeline Flyer',        'identified',         'Flyer',    2000),
-    ('dash-pipe-tz',       'Pipeline Timezone',     'lead',               'Flyer',    null),
-    ('dash-pipe-appt-only','Pipeline Appt Only',    'identified',         'Event',    null);
+    ('dash-pipe-empty',    'Pipeline Empty Source', 'lead',               null,       null),
+    ('dash-pipe-flyer',    'Pipeline Flyer',        'identified',         'event',    2000),
+    ('dash-pipe-tz',       'Pipeline Timezone',     'lead',               'event',    null),
+    ('dash-pipe-appt-only','Pipeline Appt Only',    'identified',         'inbound',  null);
 end $$;
 
 -- ------------------------------------------------------------------- J1
 -- One row per distinct, non-empty lead source, with the client count. A
 -- relationship_ended company counts in companies but not clients, and a null
--- or empty source gets no row.
+-- or empty source gets no row. Sources are the six D8 canonical values, so the
+-- expected labels are lowercase: event (2), inbound (1), maps_scan (2),
+-- referral (3).
 
 reset role;
 select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
@@ -96,11 +100,11 @@ begin
     into v_sources, v_companies, v_clients
   from wpa.v_lead_sources s;
 
-  if v_sources is distinct from array['Event', 'Flyer', 'Google', 'Referral'] then
-    raise exception 'J1: sources read as %, expected {Event,Flyer,Google,Referral}', v_sources;
+  if v_sources is distinct from array['event', 'inbound', 'maps_scan', 'referral'] then
+    raise exception 'J1: sources read as %, expected {event,inbound,maps_scan,referral}', v_sources;
   end if;
-  if v_companies is distinct from array[1, 2, 2, 3] then
-    raise exception 'J1: companies read as %, expected {1,2,2,3}', v_companies;
+  if v_companies is distinct from array[2, 1, 2, 3] then
+    raise exception 'J1: companies read as %, expected {2,1,2,3}', v_companies;
   end if;
   if v_clients is distinct from array[0, 0, 1, 1] then
     raise exception 'J1: clients read as %, expected {0,0,1,1}', v_clients;

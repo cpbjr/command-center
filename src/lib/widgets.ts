@@ -65,8 +65,10 @@ export interface DefaultLayoutEntry {
   position: number
 }
 
-// A first visit gets this: ten shown in reading order, eight in the tray
-// (hidden, not removed) so they are one click from the board.
+// A first visit gets this: eleven shown in reading order, seven in the tray
+// (hidden, not removed) so they are one click from the board. Monthly expenses
+// moved from the tray to the board in the card-look follow-up, because it is
+// now a single figure instead of a table. A saved layout still wins.
 export const DEFAULT_LAYOUT: DefaultLayoutEntry[] = [
   { key: 'today_tasks', state: 'shown', position: 0 },
   { key: 'review_inbox', state: 'shown', position: 1 },
@@ -76,16 +78,16 @@ export const DEFAULT_LAYOUT: DefaultLayoutEntry[] = [
   { key: 'quiet_leads', state: 'shown', position: 5 },
   { key: 'stage_movement', state: 'shown', position: 6 },
   { key: 'mrr', state: 'shown', position: 7 },
-  { key: 'pnl', state: 'shown', position: 8 },
-  { key: 'cash_runway', state: 'shown', position: 9 },
+  { key: 'expenses', state: 'shown', position: 8 },
+  { key: 'pnl', state: 'shown', position: 9 },
+  { key: 'cash_runway', state: 'shown', position: 10 },
   { key: 'lead_sources', state: 'hidden', position: 0 },
   { key: 'sales_cycle', state: 'hidden', position: 1 },
   { key: 'pipeline_value', state: 'hidden', position: 2 },
-  { key: 'expenses', state: 'hidden', position: 3 },
-  { key: 'revenue_by_client', state: 'hidden', position: 4 },
-  { key: 'hourly_rate', state: 'hidden', position: 5 },
-  { key: 'overdue_invoices', state: 'hidden', position: 6 },
-  { key: 'bob_activity', state: 'hidden', position: 7 },
+  { key: 'revenue_by_client', state: 'hidden', position: 3 },
+  { key: 'hourly_rate', state: 'hidden', position: 4 },
+  { key: 'overdue_invoices', state: 'hidden', position: 5 },
+  { key: 'bob_activity', state: 'hidden', position: 6 },
 ]
 
 // A widget key to its card body. A key with no entry still renders: the card

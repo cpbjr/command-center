@@ -1,5 +1,5 @@
 import { useRevenueByClient } from '@/hooks/use-money-widgets'
-import { formatMoney, hasRevenueByClient, sortRevenueByClientRows } from '@/lib/money-widgets'
+import { formatWholeDollars, hasRevenueByClient, sortRevenueByClientRows } from '@/lib/money-widgets'
 
 // Revenue by client: cash-basis revenue per books client, largest first. Only
 // clients with revenue appear, and no rows means No data yet.
@@ -43,7 +43,7 @@ export default function RevenueByClientWidget() {
               {row.client_name}
             </th>
             <td className="py-1 text-right tabular-nums text-text-primary">
-              {formatMoney(row.revenue)}
+              {formatWholeDollars(row.revenue)}
             </td>
           </tr>
         ))}

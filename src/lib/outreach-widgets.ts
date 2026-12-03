@@ -13,6 +13,7 @@ export interface WeeklyOutreachRow {
   week_start: string
   first_touches: number
   total_touches: number
+  calls: number
 }
 
 // wpa.f_appointments(from_date, to_date)
@@ -33,6 +34,11 @@ export const OUTREACH_WEEK_COUNT = 8
 
 export const WEEKLY_FIRST_TOUCHES_TARGET_KEY = 'weekly_first_touches'
 export const WEEKLY_APPOINTMENTS_TARGET_KEY = 'weekly_appointments'
+export const WEEKLY_CALLS_TARGET_KEY = 'weekly_calls'
+
+// Plan v3 is three calls on each weekday, so a full week is 15. Pace to date
+// counts the weekdays already elapsed, not the whole week.
+export const CALLS_PER_WEEKDAY = 3
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -65,6 +71,45 @@ const weekLabelFormat = new Intl.DateTimeFormat('en-US', {
 // UTC midnight and printed in UTC to keep the calendar day it names.
 export function formatWeekStart(weekStart: string): string {
   return weekLabelFormat.format(new Date(`${weekStart}T00:00:00Z`))
+}
+
+// Weekdays already elapsed in the current Denver week: Monday is 1 through
+// Friday 5, and Saturday and Sunday stay at 5 so the pace never passes the
+// full week.
+export function weekdaysElapsed(now: Date = new Date()): number {
+  const { year, month, day } = denverDate(now)
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay()
+  const mondayIndex = (weekday + 6) % 7
+  return Math.min(mondayIndex + 1, 5)
+}
+
+// Calls that should have happened by now. Wednesday night is three weekdays at
+// three calls, so 9, not the full-week 15.
+export function callsPaceToDate(now: Date = new Date()): number {
+  return weekdaysElapsed(now) * CALLS_PER_WEEKDAY
+}
+
+// The current Denver Monday as YYYY-MM-DD, so a card can find this week's row.
+export function currentWeekStart(now: Date = new Date()): string {
+  const { year, month, day } = denverDate(now)
+  const todayNaive = Date.UTC(year, month - 1, day)
+  const weekday = new Date(todayNaive).getUTCDay()
+  const mondayNaive = todayNaive - ((weekday + 6) % 7) * DAY_MS
+  return formatNaiveDate(mondayNaive)
+}
+
+// "6 of 9 due today" for the line under the calls bar. The two counts are the
+// whole message, so there is no singular form and no comma.
+export function callsPaceLabel(calls: number, pace: number): string {
+  return `${calls} of ${pace} due today`
+}
+
+// How much of the pace to date is done, as a whole percent for the bar width.
+// Calls past the pace stop at 100. A pace of 0 has nothing to fill, so the
+// track stays empty instead of dividing by zero.
+export function callsFillPercent(calls: number, pace: number): number {
+  if (pace <= 0) return 0
+  return Math.min(100, Math.round((calls / pace) * 100))
 }
 
 // Newest week first, so the current week sits at the top of the table.

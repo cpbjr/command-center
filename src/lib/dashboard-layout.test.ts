@@ -72,6 +72,7 @@ const DEFAULT_BOARD = [
   'quiet_leads',
   'stage_movement',
   'mrr',
+  'expenses',
   'pnl',
   'cash_runway',
 ]
@@ -80,7 +81,6 @@ const DEFAULT_TRAY = [
   'lead_sources',
   'sales_cycle',
   'pipeline_value',
-  'expenses',
   'revenue_by_client',
   'hourly_rate',
   'overdue_invoices',
@@ -96,7 +96,9 @@ describe('buildLayout', () => {
     expect(boardKeys(layout)).toEqual(DEFAULT_BOARD)
     expect(trayKeys(layout)).toEqual(DEFAULT_TRAY)
     expect(trayKeys(layout)).toContain('lead_sources')
-    expect(layout.board.map((item) => item.position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(layout.board.map((item) => item.position)).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    ])
     expect(layout.board[0]).toEqual({
       key: 'today_tasks',
       title: "Today's tasks",
@@ -149,7 +151,7 @@ describe('buildLayout', () => {
     const withBooks = buildLayout(CATALOG, [], true)
     expect(boardKeys(withBooks)).toContain('pnl')
     expect(boardKeys(withBooks)).toContain('cash_runway')
-    expect(trayKeys(withBooks)).toContain('expenses')
+    expect(boardKeys(withBooks)).toContain('expenses')
     expect(trayKeys(withBooks)).toContain('overdue_invoices')
   })
 
@@ -192,7 +194,9 @@ describe('moveTo, moveUp, moveDown', () => {
   it('moves a board item down to a given index and renumbers', () => {
     const moved = moveTo(layout, 'today_tasks', 2)
     expect(boardKeys(moved).slice(0, 3)).toEqual(['review_inbox', 'stage_board', 'today_tasks'])
-    expect(moved.board.map((item) => item.position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(moved.board.map((item) => item.position)).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    ])
     // The input layout is untouched.
     expect(boardKeys(layout)).toEqual(DEFAULT_BOARD)
   })
@@ -252,7 +256,9 @@ describe('setWidgetState and undoRemove', () => {
 
     const restored = undoRemove(removed, previous)
     expect(boardKeys(restored)).toEqual(DEFAULT_BOARD)
-    expect(restored.board.map((item) => item.position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(restored.board.map((item) => item.position)).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    ])
     expect(trayKeys(restored)).not.toContain('quiet_leads')
   })
 
@@ -290,11 +296,13 @@ describe('toSaveRows', () => {
 
     const boardRows = rows.filter((row) => row.state === 'shown')
     expect(boardRows.map((row) => row.widget_key)).toEqual(DEFAULT_BOARD)
-    expect(boardRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(boardRows.map((row) => row.position)).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    ])
 
     const hiddenRows = rows.filter((row) => row.state === 'hidden')
     expect(hiddenRows.map((row) => row.widget_key)).toEqual(DEFAULT_TRAY)
-    expect(hiddenRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(hiddenRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5, 6])
   })
 
   it('keeps hidden and removed rows in separate contiguous position groups', () => {
@@ -306,9 +314,9 @@ describe('toSaveRows', () => {
     const rows = toSaveRows(withRemoved)
     expect(rows.find((row) => row.widget_key === 'today_tasks')?.state).toBe('removed')
     const shownRows = rows.filter((row) => row.state === 'shown')
-    expect(shownRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8])
+    expect(shownRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
     const hiddenRows = rows.filter((row) => row.state === 'hidden')
-    expect(hiddenRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(hiddenRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5, 6])
     const removedRows = rows.filter((row) => row.state === 'removed')
     expect(removedRows).toEqual([{ widget_key: 'today_tasks', state: 'removed', position: 0 }])
   })
@@ -321,10 +329,17 @@ describe('toSaveRows', () => {
 })
 
 describe('DEFAULT_LAYOUT', () => {
-  it('has 18 entries, 10 shown then 8 hidden, all unique', () => {
+  it('has 18 entries, 11 shown then 7 hidden, all unique', () => {
     expect(DEFAULT_LAYOUT).toHaveLength(18)
-    expect(DEFAULT_LAYOUT.filter((entry) => entry.state === 'shown')).toHaveLength(10)
-    expect(DEFAULT_LAYOUT.filter((entry) => entry.state === 'hidden')).toHaveLength(8)
+    expect(DEFAULT_LAYOUT.filter((entry) => entry.state === 'shown')).toHaveLength(11)
+    expect(DEFAULT_LAYOUT.filter((entry) => entry.state === 'hidden')).toHaveLength(7)
     expect(new Set(DEFAULT_LAYOUT.map((entry) => entry.key)).size).toBe(18)
+  })
+
+  it('shows monthly expenses on the board and still keeps every key', () => {
+    const expenses = DEFAULT_LAYOUT.find((entry) => entry.key === 'expenses')
+    expect(expenses?.state).toBe('shown')
+    expect(DEFAULT_LAYOUT.map((entry) => entry.key)).toContain('hourly_rate')
+    expect(DEFAULT_LAYOUT.map((entry) => entry.key)).toContain('bob_activity')
   })
 })

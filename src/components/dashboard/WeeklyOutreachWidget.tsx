@@ -1,90 +1,62 @@
 import { useDashboardTargets, useWeeklyOutreach } from '@/hooks/use-outreach-widgets'
 import {
-  WEEKLY_FIRST_TOUCHES_TARGET_KEY,
-  formatWeekStart,
-  hasOutreach,
-  targetComparison,
+  WEEKLY_CALLS_TARGET_KEY,
+  callsFillPercent,
+  callsPaceLabel,
+  callsPaceToDate,
+  currentWeekStart,
   targetValue,
   weeksNewestFirst,
 } from '@/lib/outreach-widgets'
 
-// Weekly outreach: first touches and all touches for the current week and the
-// seven before it, against the weekly first-touch target. A table of text, not
-// a chart, so the card is readable by a person and by a browser agent.
+// The plan v3 target is three calls on each weekday, so a full week is 15.
+// This is the label the card prints, not the pace the bar fills to.
+const DEFAULT_WEEK_TARGET = 15
+
+// Weekly outreach: one bar for this week's calls against the pace to date,
+// with the counts in a line underneath. The track ends at the pace due, not at
+// the full week, so a Thursday shows progress through Thursday. No chart
+// library and no table, so a person and a browser agent read the same thing.
 export default function WeeklyOutreachWidget() {
-  const { data, isLoading, error } = useWeeklyOutreach()
+  const { data, isLoading, error, anchor } = useWeeklyOutreach()
   const { data: targets, isLoading: targetsLoading, error: targetsError } = useDashboardTargets()
 
   const rows = weeksNewestFirst(data ?? [])
-  const target = targetValue(targets ?? [], WEEKLY_FIRST_TOUCHES_TARGET_KEY)
+  const callsTarget = targetValue(targets ?? [], WEEKLY_CALLS_TARGET_KEY)
+  const weekTarget = callsTarget ?? DEFAULT_WEEK_TARGET
+  const pace = callsPaceToDate(anchor)
+  const thisWeek = rows.find((row) => row.week_start === currentWeekStart(anchor))
+  const calls = thisWeek?.calls ?? 0
   const loading = isLoading || targetsLoading
   const failed = Boolean(error || targetsError)
 
   return (
     <div className="mt-3">
-      <p className="text-xs text-text-tertiary">
-        First touches per Denver week, Monday start. Target is{' '}
-        {target === null ? 'not set' : `${target} first touches a week`}.
-      </p>
-
-      {loading && <p className="mt-3 text-sm text-text-tertiary">Loading...</p>}
+      {loading && <p className="mt-1 text-sm text-text-tertiary">Loading...</p>}
 
       {failed && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
+        <p role="alert" className="mt-1 text-sm text-destructive">
           Could not load this card.
         </p>
       )}
 
-      {!loading && !failed && !hasOutreach(rows) && (
-        <p className="mt-3 text-sm text-text-tertiary">No data yet</p>
-      )}
-
-      {!loading && !failed && hasOutreach(rows) && (
-        <table className="mt-3 w-full text-sm">
-          <caption className="sr-only">
-            First touches and total touches per week against the weekly target
-          </caption>
-          <thead>
-            <tr className="border-b border-border-subtle text-left text-xs uppercase tracking-wide text-text-tertiary">
-              <th scope="col" className="py-1 font-medium">
-                Week
-              </th>
-              <th scope="col" className="py-1 text-right font-medium">
-                First touches
-              </th>
-              <th scope="col" className="py-1 text-right font-medium">
-                Total touches
-              </th>
-              <th scope="col" className="py-1 text-right font-medium">
-                Target
-              </th>
-              <th scope="col" className="py-1 text-right font-medium">
-                Against target
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.week_start} className="border-b border-border-subtle last:border-0">
-                <th scope="row" className="py-1 text-left font-normal text-text-primary">
-                  {formatWeekStart(row.week_start)}
-                </th>
-                <td className="py-1 text-right tabular-nums text-text-secondary">
-                  {row.first_touches}
-                </td>
-                <td className="py-1 text-right tabular-nums text-text-secondary">
-                  {row.total_touches}
-                </td>
-                <td className="py-1 text-right tabular-nums text-text-secondary">
-                  {target === null ? 'Not set' : target}
-                </td>
-                <td className="py-1 text-right text-text-secondary">
-                  {targetComparison(row.first_touches, target)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {!loading && !failed && (
+        <>
+          <div
+            className="mt-1 h-[220px] w-full overflow-hidden rounded-md bg-cream"
+            role="img"
+            aria-label={`${calls} calls made of ${pace} due today`}
+          >
+            <div
+              className="h-full rounded-r-md bg-pine-deep"
+              style={{ width: `${callsFillPercent(calls, pace)}%` }}
+            />
+          </div>
+          <p className="mt-3 font-serif text-xl leading-tight text-text-primary">
+            {callsPaceLabel(calls, pace)}
+          </p>
+          <p className="mt-1 text-xs text-text-tertiary">Week target {weekTarget}</p>
+        </>
       )}
     </div>
   )

@@ -83,7 +83,7 @@ export default function QuietLeadsWidget() {
                   {row.business_name}
                 </th>
                 <td className="py-1 text-text-secondary">{stageLabel(row.stage)}</td>
-                <td className="py-1 text-right whitespace-nowrap text-text-secondary">
+                <td className="py-1 text-right text-text-secondary">
                   {row.last_touch ? formatMovementDate(row.last_touch) : 'None'}
                 </td>
                 <td className="py-1 text-right whitespace-nowrap tabular-nums text-text-secondary">

@@ -1,85 +1,37 @@
-import { useAppointments, useDashboardTargets } from '@/hooks/use-outreach-widgets'
-import {
-  WEEKLY_APPOINTMENTS_TARGET_KEY,
-  formatWeekStart,
-  hasAppointments,
-  targetComparison,
-  targetValue,
-  weeksNewestFirst,
-} from '@/lib/outreach-widgets'
+import { useAppointments } from '@/hooks/use-outreach-widgets'
+import { currentWeekStart, weeksNewestFirst } from '@/lib/outreach-widgets'
 
-// Appointments booked: the current week and the seven before it, against the
-// weekly appointment target. A table of text, not a chart, so the card is
-// readable by a person and by a browser agent.
+// Appointments booked: this week's count as a single figure. The week is the
+// Denver Monday, so the row is picked the same way the weekly outreach card
+// picks its own. No table and no target sentence.
 export default function AppointmentsWidget() {
-  const { data, isLoading, error } = useAppointments()
-  const { data: targets, isLoading: targetsLoading, error: targetsError } = useDashboardTargets()
-
+  const { data, isLoading, error, anchor } = useAppointments()
   const rows = weeksNewestFirst(data ?? [])
-  const target = targetValue(targets ?? [], WEEKLY_APPOINTMENTS_TARGET_KEY)
-  const loading = isLoading || targetsLoading
-  const failed = Boolean(error || targetsError)
+  const thisWeek = rows.find((row) => row.week_start === currentWeekStart(anchor))
+  const count = thisWeek?.appointments ?? 0
+
+  if (isLoading) {
+    return <p className="mt-3 text-sm text-text-tertiary">Loading...</p>
+  }
+
+  if (error) {
+    return (
+      <p role="alert" className="mt-3 text-sm text-destructive">
+        Could not load this card.
+      </p>
+    )
+  }
+
+  if (rows.length === 0) {
+    return <p className="mt-3 text-sm text-text-tertiary">No data yet</p>
+  }
 
   return (
     <div className="mt-3">
-      <p className="text-xs text-text-tertiary">
-        Appointments booked per Denver week, Monday start. Target is{' '}
-        {target === null ? 'not set' : `${target} appointments a week`}.
+      <p className="font-serif text-[56px] font-bold leading-none tracking-tight tabular-nums text-text-primary">
+        {count}
       </p>
-
-      {loading && <p className="mt-3 text-sm text-text-tertiary">Loading...</p>}
-
-      {failed && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
-          Could not load this card.
-        </p>
-      )}
-
-      {!loading && !failed && !hasAppointments(rows) && (
-        <p className="mt-3 text-sm text-text-tertiary">No data yet</p>
-      )}
-
-      {!loading && !failed && hasAppointments(rows) && (
-        <table className="mt-3 w-full text-sm">
-          <caption className="sr-only">
-            Appointments booked per week against the weekly target
-          </caption>
-          <thead>
-            <tr className="border-b border-border-subtle text-left text-xs uppercase tracking-wide text-text-tertiary">
-              <th scope="col" className="py-1 font-medium">
-                Week
-              </th>
-              <th scope="col" className="py-1 text-right font-medium">
-                Appointments
-              </th>
-              <th scope="col" className="py-1 text-right font-medium">
-                Target
-              </th>
-              <th scope="col" className="py-1 text-right font-medium">
-                Against target
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.week_start} className="border-b border-border-subtle last:border-0">
-                <th scope="row" className="py-1 text-left font-normal text-text-primary">
-                  {formatWeekStart(row.week_start)}
-                </th>
-                <td className="py-1 text-right tabular-nums text-text-secondary">
-                  {row.appointments}
-                </td>
-                <td className="py-1 text-right tabular-nums text-text-secondary">
-                  {target === null ? 'Not set' : target}
-                </td>
-                <td className="py-1 text-right text-text-secondary">
-                  {targetComparison(row.appointments, target)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <p className="mt-2 text-xs text-text-tertiary">This week</p>
     </div>
   )
 }

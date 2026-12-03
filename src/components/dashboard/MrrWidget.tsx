@@ -1,8 +1,9 @@
 import { useMrr } from '@/hooks/use-money-widgets'
-import { formatMoney, hasMrr } from '@/lib/money-widgets'
+import { formatWholeDollars, hasMrr } from '@/lib/money-widgets'
 
-// Monthly recurring revenue: the one number from wpa.v_mrr. A real 0 prints as
-// $0.00, not as an empty state.
+// Monthly recurring revenue: the one number from wpa.v_mrr, as the whole card.
+// This card prints whole dollars, so a real 0 is $0, not $0.00 and not an empty
+// state. No caption. Every other money card keeps its cents.
 export default function MrrWidget() {
   const { data, isLoading, error } = useMrr()
 
@@ -23,9 +24,8 @@ export default function MrrWidget() {
   }
 
   return (
-    <div className="mt-3">
-      <p className="text-2xl font-semibold tabular-nums text-text-primary">{formatMoney(data.mrr)}</p>
-      <p className="mt-1 text-xs text-text-tertiary">Active contracts, per month</p>
-    </div>
+    <p className="mt-3 font-serif text-[56px] font-bold leading-none tracking-tight tabular-nums text-text-primary">
+      {formatWholeDollars(data.mrr)}
+    </p>
   )
 }
