@@ -3,6 +3,7 @@ import {
   aggregateActivity,
   buildOpenDeals,
   callsPaceLabel,
+  formatDealValue,
   paceDueToday,
   stopRuleCounts,
   underTenLabel,
@@ -140,9 +141,27 @@ describe('buildOpenDeals', () => {
   const TODAY = new Date('2026-12-05T19:00:00Z') // Saturday, Denver noon
 
   const businesses: OpenDealBusinessRow[] = [
-    { id: 'a', name: 'Ten day lead', lifecycle_stage: 'lead', stage_changed_at: '2026-11-25T18:00:00Z' },
-    { id: 'b', name: 'Undated lead', lifecycle_stage: 'new_prospect', stage_changed_at: null },
-    { id: 'c', name: 'One day lead', lifecycle_stage: 'lead', stage_changed_at: '2026-12-04T18:00:00Z' },
+    {
+      id: 'a',
+      name: 'Ten day lead',
+      lifecycle_stage: 'lead',
+      stage_changed_at: '2026-11-25T18:00:00Z',
+      est_monthly_value: 100,
+    },
+    {
+      id: 'b',
+      name: 'Undated lead',
+      lifecycle_stage: 'new_prospect',
+      stage_changed_at: null,
+      est_monthly_value: 100,
+    },
+    {
+      id: 'c',
+      name: 'One day lead',
+      lifecycle_stage: 'lead',
+      stage_changed_at: '2026-12-04T18:00:00Z',
+      est_monthly_value: 100,
+    },
   ]
 
   const actions: OpenDealActionRow[] = [
@@ -182,3 +201,157 @@ describe('buildOpenDeals', () => {
     expect(buildOpenDeals([], [], TODAY)).toEqual([])
   })
 })
+
+function dealBusiness(
+  overrides: Partial<OpenDealBusinessRow> & { id: string; name: string },
+): OpenDealBusinessRow {
+  return {
+    lifecycle_stage: 'lead',
+    stage_changed_at: null,
+    est_monthly_value: null,
+    ...overrides,
+  }
+}
+
+describe('formatDealValue', () => {
+  it('prints a whole dollar figure with a comma and no cents', () => {
+    expect(formatDealValue(230)).toBe('$230/mo')
+    expect(formatDealValue(1050)).toBe('$1,050/mo')
+    expect(formatDealValue(65)).toBe('$65/mo')
+    expect(formatDealValue(60)).toBe('$60/mo')
+  })
+
+  it('never rounds a figure up and never prints a decimal point', () => {
+    expect(formatDealValue(65.9)).toBe('$65/mo')
+    expect(formatDealValue(230.49)).toBe('$230/mo')
+    expect(formatDealValue(1049.99)).toBe('$1,049/mo')
+    expect(formatDealValue(1050)).not.toContain('.')
+    expect(formatDealValue(65.9)).not.toContain('.')
+  })
+})
+
+describe('buildOpenDeals: a deal needs a proposed value', () => {
+  const TODAY = new Date('2026-12-05T19:00:00Z') // Saturday, Denver noon
+
+  it('keeps a positive value and drops a zero and a null', () => {
+    const rows = buildOpenDeals(
+      [
+        dealBusiness({ id: 'a', name: 'No value', est_monthly_value: null }),
+        dealBusiness({ id: 'b', name: 'Zero value', est_monthly_value: 0 }),
+        dealBusiness({ id: 'c', name: 'Some value', est_monthly_value: 230 }),
+      ],
+      [],
+      TODAY,
+    )
+
+    expect(rows.map((row) => row.name)).toEqual(['Some value'])
+    expect(rows[0].value).toBe(230)
+    expect(rows[0].valueLabel).toBe('$230/mo')
+  })
+
+  it('drops a client and a dropped business even when they carry a value', () => {
+    const rows = buildOpenDeals(
+      [
+        dealBusiness({ id: 'a', name: 'A client', lifecycle_stage: 'client', est_monthly_value: 230 }),
+        dealBusiness({ id: 'b', name: 'A dropped one', lifecycle_stage: 'dropped', est_monthly_value: 100 }),
+        dealBusiness({ id: 'c', name: 'A lead', lifecycle_stage: 'lead', est_monthly_value: 65 }),
+        dealBusiness({ id: 'd', name: 'A prospect', lifecycle_stage: 'new_prospect', est_monthly_value: 60 }),
+      ],
+      [],
+      TODAY,
+    )
+
+    expect(rows.map((row) => row.name)).toEqual(['A lead', 'A prospect'])
+  })
+
+  it('orders the four live rows by value: 230, 100, 65, 60', () => {
+    const rows = buildOpenDeals(
+      [
+        dealBusiness({
+          id: 'sol',
+          name: 'SOL Bodywork & Therapeutic Massage',
+          lifecycle_stage: 'lead',
+          stage_changed_at: '2026-11-20T18:00:00Z',
+          est_monthly_value: 60,
+        }),
+        dealBusiness({
+          id: 'ace',
+          name: 'Ace Automotive',
+          lifecycle_stage: 'new_prospect',
+          stage_changed_at: '2026-11-01T18:00:00Z',
+          est_monthly_value: 0,
+        }),
+        dealBusiness({
+          id: 'giesler',
+          name: "Giesler's Auto Repair",
+          lifecycle_stage: 'lead',
+          stage_changed_at: '2026-11-30T18:00:00Z',
+          est_monthly_value: 230,
+        }),
+        dealBusiness({
+          id: 'banbury',
+          name: 'BanBury - Maintenance',
+          lifecycle_stage: 'lead',
+          stage_changed_at: '2026-11-15T18:00:00Z',
+          est_monthly_value: 100,
+        }),
+        dealBusiness({
+          id: 'native',
+          name: 'Native Landscape Services',
+          lifecycle_stage: 'lead',
+          stage_changed_at: '2026-11-10T18:00:00Z',
+          est_monthly_value: 65,
+        }),
+        dealBusiness({ id: 'null', name: 'No value prospect', est_monthly_value: null }),
+      ],
+      [],
+      TODAY,
+    )
+
+    expect(rows.map((row) => row.name)).toEqual([
+      "Giesler's Auto Repair",
+      'BanBury - Maintenance',
+      'Native Landscape Services',
+      'SOL Bodywork & Therapeutic Massage',
+    ])
+    expect(rows.map((row) => row.value)).toEqual([230, 100, 65, 60])
+  })
+
+  it('breaks an equal value by more days in stage, then by name', () => {
+    const rows = buildOpenDeals(
+      [
+        // Two days in stage.
+        dealBusiness({
+          id: 'alpha',
+          name: 'Alpha Lead',
+          stage_changed_at: '2026-12-03T19:00:00Z',
+          est_monthly_value: 100,
+        }),
+        // Five days in stage.
+        dealBusiness({
+          id: 'gamma',
+          name: 'Gamma Lead',
+          stage_changed_at: '2026-11-30T19:00:00Z',
+          est_monthly_value: 100,
+        }),
+        dealBusiness({
+          id: 'beta',
+          name: 'Beta Lead',
+          stage_changed_at: '2026-11-30T19:00:00Z',
+          est_monthly_value: 100,
+        }),
+        dealBusiness({ id: 'undated', name: 'Aardvark Lead', est_monthly_value: 100 }),
+      ],
+      [],
+      TODAY,
+    )
+
+    expect(rows.map((row) => row.name)).toEqual([
+      'Beta Lead',
+      'Gamma Lead',
+      'Alpha Lead',
+      'Aardvark Lead',
+    ])
+  })
+})
+

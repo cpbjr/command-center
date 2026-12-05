@@ -1,8 +1,9 @@
 import { useOpenDeals } from '@/hooks/use-sales'
 
-// Worked businesses, most days in stage first. Days come from the stage date,
-// and a business without one sits last and reads No date. The next action is
-// the latest action row, or None. The name opens the lead sheet.
+// Open deals: businesses in an open stage that somebody has put a monthly
+// number on, highest proposed value first. Days come from the stage date, and
+// a business without one sits last and reads No date. The next action is the
+// latest action row, or None. The name opens the lead sheet.
 export default function OpenDeals({
   today,
   onOpenBusiness,
@@ -25,7 +26,7 @@ export default function OpenDeals({
   }
 
   if (!data || data.length === 0) {
-    return <p className="mt-3 text-sm text-text-tertiary">No data yet</p>
+    return <p className="mt-3 text-sm text-text-tertiary">No deals with a value yet</p>
   }
 
   return (
@@ -44,7 +45,7 @@ export default function OpenDeals({
               <p className="truncate text-xs text-text-tertiary">{deal.stage}</p>
             </div>
             <span className="shrink-0 tabular-nums text-sm text-text-primary">
-              {deal.daysLabel}
+              {deal.valueLabel} · {deal.daysLabel}
             </span>
           </div>
           <p className="mt-1 truncate text-sm text-text-secondary">{deal.nextAction}</p>

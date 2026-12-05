@@ -45,7 +45,12 @@ export interface OpenDealBusinessRow {
   name: string
   lifecycle_stage: string
   stage_changed_at: string | null
+  est_monthly_value: number | null
 }
+
+// A deal is a business nobody has closed yet that carries a proposed monthly
+// value. A client and a dropped business are not open deals, even with a value.
+export const OPEN_DEAL_STAGES = ['new_prospect', 'lead'] as const
 
 // wpa.wpa_activity rows of type action, for the next-action column.
 export interface OpenDealActionRow {
@@ -60,6 +65,8 @@ export interface OpenDealRow {
   stage: string
   days: number | null
   daysLabel: string
+  value: number
+  valueLabel: string
   nextAction: string
 }
 
@@ -140,6 +147,19 @@ export function daysInStageLabel(days: number | null): string {
   return days === 1 ? '1 day' : `${days} days`
 }
 
+const dealValueFormat = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+})
+
+// A proposed monthly value as whole dollars with a comma: $230/mo, $1,050/mo.
+// The cents are cut off, never rounded, so 65 never reads as 70 and no label
+// ever prints a decimal point. A deal value is above zero before it gets here.
+export function formatDealValue(value: number): string {
+  const sign = value < 0 ? '-' : ''
+  return `${sign}$${dealValueFormat.format(Math.trunc(Math.abs(value)))}/mo`
+}
+
 function latestActionFor(businessId: string, actions: OpenDealActionRow[]): string {
   let latest: OpenDealActionRow | null = null
   for (const action of actions) {
@@ -150,27 +170,45 @@ function latestActionFor(businessId: string, actions: OpenDealActionRow[]): stri
   return summary ? summary : 'None'
 }
 
-// Worked businesses, most days in stage first. A business with no stage date
-// sorts last and reads "No date". The next action is the latest action row, or
-// "None" when the business has none.
+// A value above zero is the whole test for a deal. A zero and a null are not
+// proposals, so neither business belongs on the card.
+function isDealValue(value: number | null): boolean {
+  return value !== null && value > 0
+}
+
+// A deal is an open-stage business somebody has put a number on. Highest
+// proposed value first, then most days in stage, then name. A business with no
+// stage date sorts last and reads "No date". The next action is the latest
+// action row, or "None" when the business has none.
 export function buildOpenDeals(
   businesses: OpenDealBusinessRow[],
   actions: OpenDealActionRow[],
   today: Date = new Date(),
 ): OpenDealRow[] {
-  const rows = businesses.map((business) => {
-    const days = daysInStage(business.stage_changed_at, today)
-    return {
-      businessId: business.id,
-      name: business.name,
-      stage: stageLabel(business.lifecycle_stage),
-      days,
-      daysLabel: daysInStageLabel(days),
-      nextAction: latestActionFor(business.id, actions),
-    }
-  })
+  const stages: readonly string[] = OPEN_DEAL_STAGES
+
+  const rows = businesses
+    .filter(
+      (business) =>
+        stages.includes(business.lifecycle_stage) && isDealValue(business.est_monthly_value),
+    )
+    .map((business) => {
+      const days = daysInStage(business.stage_changed_at, today)
+      const value = business.est_monthly_value ?? 0
+      return {
+        businessId: business.id,
+        name: business.name,
+        stage: stageLabel(business.lifecycle_stage),
+        days,
+        daysLabel: daysInStageLabel(days),
+        value,
+        valueLabel: formatDealValue(value),
+        nextAction: latestActionFor(business.id, actions),
+      }
+    })
 
   return rows.sort((a, b) => {
+    if (a.value !== b.value) return b.value - a.value
     if (a.days === null && b.days === null) return a.name.localeCompare(b.name)
     if (a.days === null) return 1
     if (b.days === null) return -1
