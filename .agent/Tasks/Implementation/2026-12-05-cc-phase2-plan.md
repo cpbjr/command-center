@@ -39,12 +39,13 @@ Three Cody cards, one Ricky review each, one PR per card, stacked.
 - Every count on the new surfaces uses `Prefer: count=exact` (or `head: true`). No `.length` on a capped select.
 - Tests: `src/lib/widgets.test.ts` for the map, `src/lib/gate.test.ts` for days left and the paying count rule, `src/lib/call-list.test.ts` for the picker and the reason text. Component tests as the repo allows.
 
-### P2: summary field, sheets, cron (one migration)
-- Migration `20261205xxxxxx_summary_and_outcome.sql`: `summary text` on `wpa.wpa_tasks` and `wpa.wpa_businesses`, `outcome text` on `wpa.wpa_activity`. Additive, no backfill inside the migration, no policy change.
+### P2: summary field, sheets, cron (migration applied)
+- Migration `20261205175934_summary_and_outcome.sql` (live, applied 2026-12-05; stamped version `20261205175934`): `summary text` on `wpa.wpa_tasks` and `wpa.wpa_businesses`, `outcome text` on `wpa.wpa_activity`. Additive, no backfill inside the migration, no policy change.
+- Backfill scope: worked companies only (`lifecycle_stage` in `new_prospect`, `lead`, `client`, `relationship_ended`, about 30 rows) and every task without a summary (about 130). The 2,245 `identified` rows are a raw dump with nothing to summarize and are skipped on purpose.
 - Task and company sheets show the summary as the only body text. Standing notes, description and events sit behind one toggle labelled per the recipe. Phone width: no sideways scroll at 360px.
 - Bob's cron `wpa-auto-closeout` (id `69cc0acdd486`): summary step above the day-closed guard, schedule `30 22 * * 0-6`. Bob owns that change; the card asks for it and does not edit the cron.
-- One-time backfill of summaries for existing tasks and companies, on the flash model, run once, capped, no user-facing writes.
-- Waits on Christopher's yes for the migration. Nothing else in this card starts before that.
+- The backfill runs on the flash model, once, in batches, writing only `summary`.
+
 
 ### P3: tiers and the Sales numbers (no migration)
 - `ServiceTier` in `use-contracts.ts` and the options in `ConvertToClientDialog.tsx` become: Ring Pine 200, Ring Pine Plus 350, Website 76, GBP/hosting 65 to 260, TurfSheet 99. Old values render as stored text with "(retired)" and are never offered again. No data rewrite: the two existing rows keep their text and their 0.00.
