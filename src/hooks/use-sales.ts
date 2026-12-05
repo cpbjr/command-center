@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { denverDate, movementWindow } from '@/lib/crm-widgets'
-import { aggregateActivity, buildOpenDeals } from '@/lib/sales'
+import { aggregateActivity, buildOpenDeals, OPEN_DEAL_STAGES } from '@/lib/sales'
 import type {
   OpenDealActionRow,
   OpenDealBusinessRow,
@@ -128,8 +128,10 @@ export function useSalesStops() {
   })
 }
 
-// Worked businesses with their stage age and their latest action row. The
-// order is decided by buildOpenDeals, not by the two selects.
+// Open deals: businesses in an open stage that carry a proposed monthly value.
+// A zero and a null are dropped by the query and again by buildOpenDeals, so
+// the card can never list the whole prospect list. The order is decided by
+// buildOpenDeals, not by the two selects.
 export function useOpenDeals(now: Date = new Date()) {
   const day = denverDayKey(now)
 
@@ -138,8 +140,9 @@ export function useOpenDeals(now: Date = new Date()) {
     queryFn: async () => {
       const { data, error } = await salesDb
         .from('wpa_businesses')
-        .select('id, name, lifecycle_stage, stage_changed_at')
-        .in('lifecycle_stage', ['new_prospect', 'lead'])
+        .select('id, name, lifecycle_stage, stage_changed_at, est_monthly_value')
+        .in('lifecycle_stage', OPEN_DEAL_STAGES)
+        .gt('est_monthly_value', 0)
       if (error) throw error
 
       const businesses = (data as OpenDealBusinessRow[] | null) ?? []
