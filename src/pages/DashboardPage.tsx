@@ -12,6 +12,9 @@ import GateStrip from '@/components/dashboard/GateStrip'
 import CallList from '@/components/dashboard/CallList'
 import DueOrOverdue from '@/components/dashboard/DueOrOverdue'
 import ReviewInboxWidget from '@/components/dashboard/ReviewInboxWidget'
+import CallsPace from '@/components/dashboard/CallsPace'
+import StopRules from '@/components/dashboard/StopRules'
+import OpenDeals from '@/components/dashboard/OpenDeals'
 import { LeadDetail } from '@/components/leads/LeadDetail'
 
 // One card body from the registry, lazy-loaded. A key with no entry still
@@ -53,6 +56,65 @@ function WidgetColumn({
           </div>
         </article>
       ))}
+    </div>
+  )
+}
+
+// The Sales tab opens with the numbers, in the recipe order, then the existing
+// sales widgets. The calls card replaces the old weekly outreach card here:
+// there is one bar, and the new pace line owns it.
+function SalesColumn({
+  today,
+  titles,
+}: {
+  today: Date
+  titles: Map<string, string>
+}) {
+  const [openBusinessId, setOpenBusinessId] = useState<string | null>(null)
+  const { data: openBusiness } = useBusiness(openBusinessId)
+  const remaining = SALES_WIDGETS.filter((key) => key !== 'weekly_outreach')
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section
+        data-widget="calls_pace"
+        className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm"
+      >
+        <h2 className="text-[1.2rem] font-semibold text-text-primary">Calls against 3 a day</h2>
+        <div data-card-body className="min-w-0 overflow-hidden">
+          <CallsPace today={today} />
+        </div>
+      </section>
+
+      <section
+        data-widget="stop_rules"
+        className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm"
+      >
+        <h2 className="text-[1.2rem] font-semibold text-text-primary">Stops</h2>
+        <div data-card-body className="min-w-0 overflow-hidden">
+          <StopRules />
+        </div>
+      </section>
+
+      <section
+        data-widget="open_deals"
+        className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm"
+      >
+        <h2 className="text-[1.2rem] font-semibold text-text-primary">Open deals</h2>
+        <div data-card-body className="min-w-0 overflow-hidden">
+          <OpenDeals today={today} onOpenBusiness={setOpenBusinessId} />
+        </div>
+      </section>
+
+      <WidgetColumn widgets={remaining} titles={titles} />
+
+      <LeadDetail
+        business={openBusiness ?? null}
+        open={openBusinessId !== null}
+        onOpenChange={(open) => {
+          if (!open) setOpenBusinessId(null)
+        }}
+      />
     </div>
   )
 }
@@ -113,7 +175,7 @@ export default function DashboardPage() {
       <GateStrip today={today} />
 
       {active === 'today' && <TodayColumn today={today} />}
-      {active === 'sales' && <WidgetColumn widgets={SALES_WIDGETS} titles={titles} />}
+      {active === 'sales' && <SalesColumn today={today} titles={titles} />}
       {active === 'finances' && <WidgetColumn widgets={FINANCES_WIDGETS} titles={titles} />}
     </div>
   )

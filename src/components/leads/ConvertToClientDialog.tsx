@@ -17,9 +17,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { type Business, useConvertToClient } from '@/hooks/use-businesses'
-
-const SERVICE_TIERS = ['Lazy Ranking', 'Core 30', 'Geographic Expansion'] as const
-type ServiceTier = (typeof SERVICE_TIERS)[number]
+import { SERVICE_TIERS, tierLabel } from '@/lib/tiers'
+import type { ServiceTier } from '@/lib/tiers'
 
 interface ConvertToClientDialogProps {
   open: boolean
@@ -32,7 +31,7 @@ export function ConvertToClientDialog({
   onOpenChange,
   business,
 }: ConvertToClientDialogProps) {
-  const [serviceTier, setServiceTier] = useState<ServiceTier>('Lazy Ranking')
+  const [serviceTier, setServiceTier] = useState<ServiceTier>(SERVICE_TIERS[0])
   const [monthlyRevenue, setMonthlyRevenue] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
@@ -48,7 +47,7 @@ export function ConvertToClientDialog({
         monthly_revenue: monthlyRevenue ? Number(monthlyRevenue) : 0,
       })
       onOpenChange(false)
-      setServiceTier('Lazy Ranking')
+      setServiceTier(SERVICE_TIERS[0])
       setMonthlyRevenue('')
     } finally {
       setSubmitting(false)
@@ -57,7 +56,7 @@ export function ConvertToClientDialog({
 
   function handleCancel() {
     onOpenChange(false)
-    setServiceTier('Lazy Ranking')
+    setServiceTier(SERVICE_TIERS[0])
     setMonthlyRevenue('')
   }
 
@@ -89,7 +88,7 @@ export function ConvertToClientDialog({
               <SelectContent>
                 {SERVICE_TIERS.map((t) => (
                   <SelectItem key={t} value={t}>
-                    {t}
+                    {tierLabel(t)}
                   </SelectItem>
                 ))}
               </SelectContent>

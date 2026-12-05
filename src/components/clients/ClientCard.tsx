@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge'
 import { formatCurrency, formatDateOnly, formatPhone } from '@/lib/format'
 import { MapPinIcon, PhoneIcon, GlobeIcon, FileText } from 'lucide-react'
 import type { Contract, ServiceTier, ContractStatus } from '@/hooks/use-contracts'
+import { tierLabel } from '@/lib/tiers'
 
 interface ClientCardProps {
   client: Contract
@@ -12,21 +13,25 @@ interface ClientCardProps {
 }
 
 const tierConfig: Record<ServiceTier, { label: string; className: string }> = {
-  'Lazy Ranking': {
-    label: 'Lazy Ranking',
+  'Ring Pine': {
+    label: 'Ring Pine',
     className: 'bg-green-100 text-green-800 border-green-200',
   },
-  'Core 30': {
-    label: 'Core 30',
+  'Ring Pine Plus': {
+    label: 'Ring Pine Plus',
     className: 'bg-blue-100 text-blue-800 border-blue-200',
   },
-  'Geographic Expansion': {
-    label: 'Geographic Expansion',
+  Website: {
+    label: 'Website',
     className: 'bg-amber-100 text-amber-800 border-amber-200',
   },
-  'Quick Win': {
-    label: 'Quick Win',
+  'GBP & Hosting': {
+    label: 'GBP & Hosting',
     className: 'bg-purple-100 text-purple-800 border-purple-200',
+  },
+  TurfSheet: {
+    label: 'TurfSheet',
+    className: 'bg-teal-100 text-teal-800 border-teal-200',
   },
 }
 
@@ -37,8 +42,8 @@ export const statusConfig: Record<ContractStatus, { label: string; dotClass: str
 }
 
 export function ClientCard({ client, onClick, taskCount, documentCount }: ClientCardProps) {
-  const tier = tierConfig[client.service_tier] ?? {
-    label: client.service_tier,
+  const tier = tierConfig[client.service_tier as ServiceTier] ?? {
+    label: tierLabel(client.service_tier),
     className: 'bg-gray-100 text-gray-800 border-gray-200',
   }
   const statusInfo = statusConfig[client.status] ?? {
