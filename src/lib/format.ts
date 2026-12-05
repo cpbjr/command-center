@@ -75,6 +75,22 @@ export function isDateOnlyOverdue(
   return valueDay < todayDay
 }
 
+/**
+ * Whole days from today's local calendar date to a date-only value: positive
+ * ahead, negative behind, 0 on the day. Both sides are reduced to calendar
+ * parts first, so the answer does not change with the browser's time zone.
+ */
+export function daysBetweenDateOnly(
+  value: string | null | undefined,
+  today = new Date(),
+): number | null {
+  const parts = dateParts(value)
+  if (!parts) return null
+  const valueUtc = Date.UTC(parts[0], parts[1] - 1, parts[2])
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+  return Math.round((valueUtc - todayUtc) / 86_400_000)
+}
+
 export function formatScore(score: number): string {
   return `${score}/5`
 }
