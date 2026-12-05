@@ -13,3 +13,13 @@ export function isDueOrOverdue(
     today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate()
   return valueDay <= todayDay
 }
+
+// The same calendar-parts comparison, named for a start date: a project is in
+// progress when its start date is today or earlier.
+export function isOnOrBeforeToday(
+  value: string | null | undefined,
+  today = new Date(),
+): boolean {
+  return isDueOrOverdue(value, today)
+}
+

@@ -13,18 +13,25 @@ import { ProjectForm } from './ProjectForm'
 import { ProjectDetail } from './ProjectDetail'
 import { useProjects } from '@/hooks/use-projects'
 import type { Project, ProjectStatus, ProjectCategory } from '@/hooks/use-projects'
-import { isDueOrOverdue } from '@/lib/due'
+import { isDueOrOverdue, isOnOrBeforeToday } from '@/lib/due'
+
+// A project is in progress when it is active and its start date is today or
+// earlier. That is a view over `active`, not a stored status.
+type StatusFilter = 'all' | 'in_progress' | ProjectStatus
 
 export function ProjectList() {
-  const [statusFilter, setStatusFilter] = useState<string>('active')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('in_progress')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
-  const [dueFilter, setDueFilter] = useState<'due' | 'all'>('due')
+  const [dueFilter, setDueFilter] = useState<'due' | 'all'>('all')
   const [formOpen, setFormOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [detailId, setDetailId] = useState<number | null>(null)
 
+  const queryStatus: ProjectStatus | undefined =
+    statusFilter === 'in_progress' ? 'active' : statusFilter === 'all' ? undefined : statusFilter
+
   const { data: projects, isLoading } = useProjects({
-    status: statusFilter !== 'all' ? (statusFilter as ProjectStatus) : undefined,
+    status: queryStatus,
     category: categoryFilter !== 'all' ? (categoryFilter as ProjectCategory) : undefined,
   })
 
@@ -83,11 +90,19 @@ export function ProjectList() {
     )
   }
 
-  const activeCount = (projects ?? []).filter((p) => p.status === 'active').length
-  const totalCount = (projects ?? []).length
-  const visibleProjects = (projects ?? []).filter(
-    (project) => dueFilter === 'all' || isDueOrOverdue(project.due_date),
-  )
+  // Counts describe the rows on screen so the subtitle never disagrees with
+  // the grid.
+  const today = new Date()
+  const allProjects = projects ?? []
+  const visibleProjects = allProjects
+    .filter(
+      (project) =>
+        statusFilter !== 'in_progress' ||
+        (project.status === 'active' && isOnOrBeforeToday(project.start_date, today)),
+    )
+    .filter((project) => dueFilter === 'all' || isDueOrOverdue(project.due_date, today))
+  const activeCount = visibleProjects.filter((p) => p.status === 'active').length
+  const totalCount = visibleProjects.length
 
   return (
     <div className="p-6">
@@ -106,12 +121,16 @@ export function ProjectList() {
 
       {/* Filters */}
       <div className="mt-4 flex flex-wrap gap-3">
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-[150px]">
+        <Select
+          value={statusFilter}
+          onValueChange={(value) => setStatusFilter(value as StatusFilter)}
+        >
+          <SelectTrigger className="w-[150px]" aria-label="Status filter">
             <SelectValue placeholder="All statuses" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
+            <SelectItem value="in_progress">In progress</SelectItem>
             <SelectItem value="active">Active</SelectItem>
             <SelectItem value="on_hold">On Hold</SelectItem>
             <SelectItem value="completed">Completed</SelectItem>
