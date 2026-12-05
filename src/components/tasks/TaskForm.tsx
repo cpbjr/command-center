@@ -34,6 +34,8 @@ interface TaskFormProps {
   defaultBusinessId?: string
   defaultBusinessName?: string
   defaultProjectId?: number
+  /** Called with the saved row. Used by the task sheet to show the new state. */
+  onSaved?: (task: Task) => void
 }
 
 const CATEGORIES: TaskCategory[] = ['Client Work', 'WPA Own', 'Infrastructure', 'Marketing', 'Backlog']
@@ -87,7 +89,7 @@ const DEFAULT_STATE: FormState = {
   assigned_to: 'human',
 }
 
-export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultBusinessId, defaultBusinessName, defaultProjectId }: TaskFormProps) {
+export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultBusinessId, defaultBusinessName, defaultProjectId, onSaved }: TaskFormProps) {
   const [form, setForm] = useState<FormState>(DEFAULT_STATE)
   const [companySearch, setCompanySearch] = useState('')
   const [debouncedCompanySearch, setDebouncedCompanySearch] = useState('')
@@ -210,9 +212,11 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
     }
 
     if (isEditing && task) {
-      await updateTask.mutateAsync({ id: task.id, ...payload })
+      const saved = await updateTask.mutateAsync({ id: task.id, ...payload })
+      onSaved?.(saved)
     } else {
-      await createTask.mutateAsync({ ...payload, project_id: defaultProjectId ?? null })
+      const created = await createTask.mutateAsync({ ...payload, project_id: defaultProjectId ?? null })
+      onSaved?.(created)
     }
 
     onOpenChange(false)

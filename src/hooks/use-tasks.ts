@@ -150,6 +150,11 @@ export function useUpdateTask() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all })
+      // The due/overdue and review inbox cards read their own views, outside
+      // the tasks root, so a status write has to refresh them too or the row
+      // lingers after a task is completed or reopened.
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.todayTasks() })
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.reviewInbox() })
     },
   })
 }

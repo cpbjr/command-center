@@ -9,11 +9,18 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
 import { LeadDetail } from '@/components/leads/LeadDetail'
+import { TaskForm } from './TaskForm'
 import { useBusiness } from '@/hooks/use-businesses'
 import { useBusinessContacts } from '@/hooks/use-contacts'
 import { useActivity } from '@/hooks/use-activity'
 import { useTaskEvents } from '@/hooks/use-task-events'
-import { useTasks, type Task, type TaskPriority, type TaskStatus } from '@/hooks/use-tasks'
+import {
+  useTasks,
+  useUpdateTask,
+  type Task,
+  type TaskPriority,
+  type TaskStatus,
+} from '@/hooks/use-tasks'
 import { lastActivity, otherOpenTasks, taskCompany, type CompanyRef } from '@/lib/task-company'
 import { STAGE_LABELS } from '@/lib/lifecycle'
 import { formatDate, formatDateOnly, formatPhone } from '@/lib/format'
@@ -67,7 +74,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   return (
     <div className="flex items-start gap-3 text-sm">
       <span className="w-20 shrink-0 text-muted-foreground">{label}</span>
-      <span className="min-w-0 flex-1">{children}</span>
+      <span className="min-w-0 flex-1 break-words">{children}</span>
     </div>
   )
 }
@@ -96,7 +103,7 @@ function CompanyBlock({ company, taskId }: { company: CompanyRef; taskId: number
         {/* Name/stage/type come from the task join, so they survive a failed
             business read; only the detail rows below need the extra query. */}
         <div className="min-w-0">
-          <p className="text-sm font-medium text-text-primary truncate">{company.name}</p>
+          <p className="text-sm font-medium text-text-primary break-words">{company.name}</p>
           <div className="meta-rail mt-1">
             <span>{STAGE_LABELS[company.stage] ?? company.stage}</span>
             {company.type && <span>{formatCategory(company.type)}</span>}
@@ -123,13 +130,13 @@ function CompanyBlock({ company, taskId }: { company: CompanyRef; taskId: number
               )}
 
               {business?.website_url && (
-                <div className="flex items-center gap-2 text-sm">
-                  <GlobeIcon className="size-4 shrink-0 text-muted-foreground" />
+                <div className="flex min-w-0 items-start gap-2 text-sm">
+                  <GlobeIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                   <a
                     href={business.website_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="hover:underline text-primary truncate"
+                    className="min-w-0 hover:underline text-primary break-words [overflow-wrap:anywhere]"
                   >
                     {business.website_url.replace(/^https?:\/\//, '')}
                   </a>
@@ -137,18 +144,21 @@ function CompanyBlock({ company, taskId }: { company: CompanyRef; taskId: number
               )}
 
               {business?.phone && (
-                <div className="flex items-center gap-2 text-sm">
-                  <PhoneIcon className="size-4 shrink-0 text-muted-foreground" />
-                  <a href={`tel:${business.phone}`} className="hover:underline text-primary">
+                <div className="flex min-w-0 items-start gap-2 text-sm">
+                  <PhoneIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <a
+                    href={`tel:${business.phone}`}
+                    className="min-w-0 hover:underline text-primary break-words [overflow-wrap:anywhere]"
+                  >
                     {formatPhone(business.phone)}
                   </a>
                 </div>
               )}
 
               {firstContact && (
-                <div className="flex items-center gap-2 text-sm">
-                  <BuildingIcon className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate">
+                <div className="flex min-w-0 items-start gap-2 text-sm">
+                  <BuildingIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 break-words">
                     {firstContact.name}
                     {firstContact.role && (
                       <span className="text-muted-foreground ml-1">· {firstContact.role}</span>
@@ -172,7 +182,9 @@ function CompanyBlock({ company, taskId }: { company: CompanyRef; taskId: number
                       <span className="font-mono text-[10px] text-text-tertiary shrink-0 mt-1">
                         {formatDate(entry.occurred_at)}
                       </span>
-                      <span className="min-w-0 truncate">{entry.summary}</span>
+                      <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+                        {entry.summary}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -190,7 +202,7 @@ function CompanyBlock({ company, taskId }: { company: CompanyRef; taskId: number
                 <ul className="space-y-1">
                   {openTasks.map((other) => (
                     <li key={other.id} className="text-sm flex items-center gap-2 min-w-0">
-                      <span className="min-w-0 flex-1 truncate">{other.title}</span>
+                      <span className="min-w-0 flex-1 break-words">{other.title}</span>
                       <span className="font-mono text-[10px] tracking-wider text-text-tertiary uppercase shrink-0">
                         {STATUS_LABELS[other.status] ?? other.status}
                       </span>
@@ -227,70 +239,130 @@ export function TaskDetail({
   actionError,
 }: TaskDetailProps) {
   const { data: events } = useTaskEvents(task?.id ?? null)
-  const company = task ? taskCompany(task) : null
+  const updateTask = useUpdateTask()
   const [denyOpen, setDenyOpen] = useState(false)
   const [denyNote, setDenyNote] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
-  const historyId = task ? `task-history-${task.id}` : 'task-history'
+  const [editOpen, setEditOpen] = useState(false)
+  // A save answers with the updated row, so the sheet shows the new title or
+  // status even when the parent has not refetched yet.
+  const [savedTask, setSavedTask] = useState<Task | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
-  // A sheet reopened on another task starts with the deny form and history closed.
+  const shownTask = task && savedTask && savedTask.id === task.id ? savedTask : task
+  const company = shownTask ? taskCompany(shownTask) : null
+  const historyId = shownTask ? `task-history-${shownTask.id}` : 'task-history'
+
+  // A sheet reopened on another task starts with the deny form, the edit form
+  // and history closed, and no stale save state.
   useEffect(() => {
     setDenyOpen(false)
     setDenyNote('')
     setHistoryOpen(false)
+    setEditOpen(false)
+    setSavedTask(null)
+    setSaveError(null)
   }, [task?.id, open])
+
+  function handleEdit(current: Task) {
+    if (onEdit) {
+      onEdit(current)
+      return
+    }
+    setSaveError(null)
+    setEditOpen(true)
+  }
+
+  function handleSaved(updated: Task) {
+    setSavedTask(updated)
+  }
+
+  async function toggleComplete(current: Task) {
+    const nextStatus: TaskStatus = current.status === 'done' ? 'todo' : 'done'
+    setSaveError(null)
+    try {
+      const updated = await updateTask.mutateAsync({ id: current.id, status: nextStatus })
+      setSavedTask({ ...current, ...(updated ?? {}), status: nextStatus })
+    } catch {
+      setSaveError(
+        nextStatus === 'done'
+          ? 'Could not mark this task complete.'
+          : 'Could not reopen this task.',
+      )
+    }
+  }
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
         showCloseButton={false}
-        className="p-0 h-[92dvh] flex flex-col sm:inset-y-0 sm:right-0 sm:left-auto sm:h-full sm:max-h-none sm:w-full sm:max-w-lg sm:rounded-none sm:border-l"
+        className="p-0 h-[92dvh] flex flex-col overflow-x-hidden sm:inset-y-0 sm:right-0 sm:left-auto sm:h-full sm:max-h-none sm:w-full sm:max-w-2xl xl:max-w-3xl sm:rounded-none sm:border-l"
       >
-        {task ? (
+        {shownTask ? (
           <>
             <SheetHeader className="shrink-0 gap-0 border-b border-border-light bg-parchment/95 backdrop-blur px-5 pb-3 pt-0">
               <div className="drawer-grip sm:hidden" />
               <div className="flex items-start gap-3 pt-2">
                 <div className="flex-1 min-w-0">
-                  <SheetTitle className="font-serif text-xl font-normal leading-tight text-pine-deep">
-                    {task.title}
+                  <SheetTitle className="font-serif text-xl font-normal leading-tight text-pine-deep break-words">
+                    {shownTask.title}
                   </SheetTitle>
                   <SheetDescription asChild>
-                    <div className="meta-rail mt-1.5">
-                      <span>{STATUS_LABELS[task.status] ?? task.status}</span>
-                      <span>{PRIORITY_LABELS[task.priority] ?? task.priority}</span>
-                      {task.due_date && <span>Due {formatDateOnly(task.due_date)}</span>}
+                    <div className="meta-rail mt-1.5 flex-wrap">
+                      <span>{STATUS_LABELS[shownTask.status] ?? shownTask.status}</span>
+                      <span>{PRIORITY_LABELS[shownTask.priority] ?? shownTask.priority}</span>
+                      {shownTask.due_date && (
+                        <span>Due {formatDateOnly(shownTask.due_date)}</span>
+                      )}
                     </div>
                   </SheetDescription>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {onEdit && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-11 md:h-7 text-xs"
-                      onClick={() => onEdit(task)}
-                    >
-                      <PencilIcon className="size-3.5 mr-1" />
-                      Edit
-                    </Button>
-                  )}
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="min-h-[44px] min-w-[44px] text-muted-foreground"
-                    onClick={() => onOpenChange(false)}
-                    title="Close"
-                  >
-                    <XCircleIcon className="size-5" />
-                  </Button>
-                </div>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="min-h-[44px] min-w-[44px] shrink-0 text-muted-foreground"
+                  onClick={() => onOpenChange(false)}
+                  title="Close"
+                >
+                  <XCircleIcon className="size-5" />
+                </Button>
               </div>
+
+              {/* Edit and the status write stay in the header at every width. */}
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-11 md:h-7 text-xs"
+                  onClick={() => handleEdit(shownTask)}
+                >
+                  <PencilIcon className="size-3.5 mr-1" />
+                  Edit
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-11 md:h-7 text-xs"
+                  disabled={updateTask.isPending}
+                  onClick={() => toggleComplete(shownTask)}
+                >
+                  {updateTask.isPending
+                    ? 'Saving…'
+                    : shownTask.status === 'done'
+                      ? 'Reopen'
+                      : 'Mark complete'}
+                </Button>
+              </div>
+
+              {saveError && (
+                <p role="alert" className="pt-1 text-xs text-destructive">
+                  {saveError}
+                </p>
+              )}
             </SheetHeader>
 
-            <ScrollArea className="flex-1 min-h-0">
-              <div className="p-5 space-y-6">
+            <ScrollArea className="flex-1 min-h-0 min-w-0 overflow-x-hidden">
+              <div className="min-w-0 p-5 space-y-6">
                 {/* Summary first: the only body text, wraps, never clamped. */}
                 <section className="space-y-2" aria-label="Summary">
                   <h3 className="section-eyebrow">Summary</h3>
@@ -298,21 +370,21 @@ export function TaskDetail({
                     data-testid="task-summary"
                     className="text-sm leading-relaxed whitespace-pre-wrap break-words"
                   >
-                    {summaryText(task.summary)}
+                    {summaryText(shownTask.summary)}
                   </p>
                 </section>
 
                 {/* Company block — only when the task is linked to a company */}
-                {company && <CompanyBlock company={company} taskId={task.id} />}
+                {company && <CompanyBlock company={company} taskId={shownTask.id} />}
 
                 {/* Task fields */}
                 <section className="space-y-3">
                   <h3 className="section-eyebrow">Task</h3>
-                  <Row label="Status">{STATUS_LABELS[task.status] ?? task.status}</Row>
-                  <Row label="Priority">{PRIORITY_LABELS[task.priority] ?? task.priority}</Row>
+                  <Row label="Status">{STATUS_LABELS[shownTask.status] ?? shownTask.status}</Row>
+                  <Row label="Priority">{PRIORITY_LABELS[shownTask.priority] ?? shownTask.priority}</Row>
                   <Row label="Due">
-                    {task.due_date
-                      ? formatDateOnly(task.due_date)
+                    {shownTask.due_date
+                      ? formatDateOnly(shownTask.due_date)
                       : <span className="text-muted-foreground">None</span>}
                   </Row>
                 </section>
@@ -323,7 +395,7 @@ export function TaskDetail({
                     <h3 className="section-eyebrow">Review</h3>
                     <div className="flex flex-wrap gap-2">
                       {onApprove && (
-                        <Button size="sm" variant="outline" onClick={() => onApprove(task.id)}>
+                        <Button size="sm" variant="outline" onClick={() => onApprove(shownTask.id)}>
                           Approve
                         </Button>
                       )}
@@ -345,13 +417,13 @@ export function TaskDetail({
                     {onDeny && denyOpen && (
                       <div className="space-y-2">
                         <label
-                          htmlFor={`sheet-deny-${task.id}`}
+                          htmlFor={`sheet-deny-${shownTask.id}`}
                           className="block text-xs text-text-tertiary"
                         >
                           A note is required so Bob knows what to change.
                         </label>
                         <textarea
-                          id={`sheet-deny-${task.id}`}
+                          id={`sheet-deny-${shownTask.id}`}
                           aria-label="Why send back"
                           value={denyNote}
                           onChange={(event) => setDenyNote(event.target.value)}
@@ -373,7 +445,7 @@ export function TaskDetail({
                           <Button
                             size="sm"
                             disabled={!denyNote.trim()}
-                            onClick={() => onDeny(task.id, denyNote)}
+                            onClick={() => onDeny(shownTask.id, denyNote)}
                           >
                             Send back
                           </Button>
@@ -396,19 +468,19 @@ export function TaskDetail({
 
                 {historyOpen && (
                   <div id={historyId} className="space-y-6" data-testid="task-history">
-                    {task.description && (
+                    {shownTask.description && (
                       <div className="space-y-1">
                         <p className="text-xs font-medium text-muted-foreground">Description</p>
                         <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
-                          {task.description}
+                          {shownTask.description}
                         </p>
                       </div>
                     )}
-                    {task.notes && (
+                    {shownTask.notes && (
                       <div className="space-y-1">
                         <p className="text-xs font-medium text-muted-foreground">Notes</p>
                         <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
-                          {task.notes}
+                          {shownTask.notes}
                         </p>
                       </div>
                     )}
@@ -426,13 +498,13 @@ export function TaskDetail({
                                   {formatDate(event.created_at)}
                                 </span>
                               </div>
-                              {event.body && <p className="leading-relaxed">{event.body}</p>}
+                              {event.body && <p className="leading-relaxed break-words [overflow-wrap:anywhere]">{event.body}</p>}
                             </li>
                           ))}
                         </ul>
                       </section>
                     )}
-                    {!task.description && !task.notes && (!events || events.length === 0) && (
+                    {!shownTask.description && !shownTask.notes && (!events || events.length === 0) && (
                       <p className="text-sm text-muted-foreground">
                         No notes, description or events yet
                       </p>
@@ -441,6 +513,17 @@ export function TaskDetail({
                 )}
               </div>
             </ScrollArea>
+
+            {/* The sheet owns Edit. Pages that pass onEdit keep their own form;
+                every other call site gets the same form inside the sheet. */}
+            {!onEdit && editOpen && (
+              <TaskForm
+                open={editOpen}
+                onOpenChange={setEditOpen}
+                task={shownTask}
+                onSaved={handleSaved}
+              />
+            )}
           </>
         ) : (
           <>
