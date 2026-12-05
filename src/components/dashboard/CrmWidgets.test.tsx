@@ -170,6 +170,59 @@ describe('QuietLeadsWidget', () => {
   })
 })
 
+describe('QuietLeadsWidget row limit', () => {
+  const many = Array.from({ length: 11 }, (_, i) => ({
+    business_id: `many-${i}`,
+    business_name: `Quiet Co ${i + 1}`,
+    stage: 'lead',
+    last_touch: '2026-10-24T15:00:00Z',
+    days_quiet: 40 + i,
+  }))
+
+  it('renders ten rows and a Show all button when there are eleven', () => {
+    hooks.useQuietLeads.mockReturnValue(ready(many))
+    render(<QuietLeadsWidget />)
+
+    expect(screen.getAllByRole('rowheader')).toHaveLength(10)
+    expect(screen.queryByText('Quiet Co 11')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show all 11' })).toBeTruthy()
+  })
+
+  it('expands to every row and collapses again', () => {
+    hooks.useQuietLeads.mockReturnValue(ready(many))
+    render(<QuietLeadsWidget />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 11' }))
+    expect(screen.getAllByRole('rowheader')).toHaveLength(11)
+    expect(screen.getByText('Quiet Co 11')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Show fewer' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }))
+    expect(screen.getAllByRole('rowheader')).toHaveLength(10)
+    expect(screen.getByRole('button', { name: 'Show all 11' })).toBeTruthy()
+  })
+
+  it('shows no button when there are exactly ten rows', () => {
+    hooks.useQuietLeads.mockReturnValue(ready(many.slice(0, 10)))
+    render(<QuietLeadsWidget />)
+
+    expect(screen.getAllByRole('rowheader')).toHaveLength(10)
+    expect(screen.queryByRole('button', { name: /Show all|Show fewer/ })).toBeNull()
+  })
+
+  it('collapses back to ten when the day range changes', () => {
+    hooks.useQuietLeads.mockReturnValue(ready(many))
+    render(<QuietLeadsWidget />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 11' }))
+    expect(screen.getAllByRole('rowheader')).toHaveLength(11)
+
+    fireEvent.click(screen.getByRole('button', { name: '30 days' }))
+    expect(screen.getAllByRole('rowheader')).toHaveLength(10)
+    expect(screen.getByRole('button', { name: 'Show all 11' })).toBeTruthy()
+  })
+})
+
 describe('registry wiring', () => {
   it('renders the stage board body inside its board card', async () => {
     hooks.useStageBoard.mockReturnValue(ready([{ stage: 'lead', company_count: 3 }]))
