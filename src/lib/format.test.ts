@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  daysBetweenDateOnly,
   formatDate,
   formatDateOnly,
   formatDateTime,
@@ -87,5 +88,29 @@ describe('isDateOnlyOverdue', () => {
     expect(isDateOnlyOverdue(null, today)).toBe(false)
     expect(isDateOnlyOverdue(undefined, today)).toBe(false)
     expect(isDateOnlyOverdue('', today)).toBe(false)
+  })
+})
+
+describe('daysBetweenDateOnly', () => {
+  const today = new Date(2026, 11, 5, 9, 0, 0)
+
+  it('counts whole days to a future date-only value', () => {
+    expect(daysBetweenDateOnly('2026-12-08', today)).toBe(3)
+    expect(daysBetweenDateOnly('2026-12-19', today)).toBe(14)
+  })
+
+  it('is zero on the day itself, at any hour', () => {
+    expect(daysBetweenDateOnly('2026-12-05', new Date(2026, 11, 5, 0, 5, 0))).toBe(0)
+    expect(daysBetweenDateOnly('2026-12-05', new Date(2026, 11, 5, 23, 55, 0))).toBe(0)
+  })
+
+  it('is negative once the date has passed', () => {
+    expect(daysBetweenDateOnly('2026-12-04', today)).toBe(-1)
+    expect(daysBetweenDateOnly('2026-04-02', today)).toBe(-247)
+  })
+
+  it('returns null for a blank value', () => {
+    expect(daysBetweenDateOnly(null, today)).toBeNull()
+    expect(daysBetweenDateOnly('', today)).toBeNull()
   })
 })

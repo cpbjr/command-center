@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { formatDateOnly, isDateOnlyOverdue } from '@/lib/format'
+import { daysBetweenDateOnly, formatDateOnly, isDateOnlyOverdue } from '@/lib/format'
 import type { Project, ProjectStatus, ProjectPriority, AgentStatus } from '@/hooks/use-projects'
 import {
   CalendarIcon,
@@ -49,15 +49,14 @@ const AGENT_CLASSES: Record<AgentStatus, string> = {
   completed: 'bg-green-100 text-green-800 border-green-200',
 }
 
-function daysUntil(dueDate: string): number {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const due = new Date(dueDate)
-  return Math.ceil((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
+function isOverdue(dueDate: string | null): boolean {
+  if (!dueDate) return false
+  return isDateOnlyOverdue(dueDate)
 }
 
 export function ProjectCard({ project, onClick }: ProjectCardProps) {
-  const overdue = project.status !== 'completed' && isDateOnlyOverdue(project.due_date)
+  const overdue = project.status !== 'completed' && isOverdue(project.due_date)
+  const daysLeft = daysBetweenDateOnly(project.due_date)
   const budgetDollars = project.budget_cents ? project.budget_cents / 100 : 0
   const spentDollars = project.budget_spent_cents ? project.budget_spent_cents / 100 : 0
   const budgetPct = budgetDollars > 0 ? Math.round((spentDollars / budgetDollars) * 100) : 0
@@ -115,11 +114,13 @@ export function ProjectCard({ project, onClick }: ProjectCardProps) {
           {project.due_date && (
             <span className={`flex items-center gap-1 ${overdue ? 'font-medium text-red-600' : ''}`}>
               <CalendarIcon className="size-3" />
-              {overdue
-                ? `${Math.abs(daysUntil(project.due_date))}d overdue`
-                : daysUntil(project.due_date) <= 7
-                  ? `${daysUntil(project.due_date)}d left`
-                  : formatDateOnly(project.due_date)}
+              {daysLeft === null
+                ? ''
+                : overdue
+                  ? `${Math.abs(daysLeft)}d overdue`
+                  : daysLeft <= 7
+                    ? `${daysLeft}d left`
+                    : formatDateOnly(project.due_date)}
             </span>
           )}
 
