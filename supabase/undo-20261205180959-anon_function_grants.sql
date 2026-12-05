@@ -1,4 +1,4 @@
--- Undo for 20261205120100_anon_function_grants.sql
+-- Undo for 20261205180959_anon_function_grants.sql
 -- Restores PUBLIC and anon EXECUTE on the four functions.
 
 begin;

@@ -1,7 +1,7 @@
 -- Migration: take the public key off the four privileged functions in wpa
 -- Date: 2026-12-05
 -- Report: Bob/Coding/2026-12-05-command-center-who-can-read-report.md, recommendation 1
--- Undo: supabase/undo-20261205120100-anon_function_grants.sql
+-- Undo: supabase/undo-20261205180959-anon_function_grants.sql
 --
 -- The dashboard ships its public anon key in the bundle. That key can run four
 -- SECURITY DEFINER functions with no caller check: append activity, convert a
