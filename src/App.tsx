@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { shouldRetry } from "@/lib/query-retry"
 import { AuthGate } from "@/components/auth/AuthGate"
 import AppShell from "@/components/layout/AppShell"
 import LeadsPage from "@/pages/LeadsPage"
@@ -15,7 +16,7 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5, // 5 minutes
-      retry: 1,
+      retry: shouldRetry,
     },
   },
 })

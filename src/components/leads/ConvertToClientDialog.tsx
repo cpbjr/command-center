@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -65,6 +66,9 @@ export function ConvertToClientDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Convert Lead to Client</DialogTitle>
+          <DialogDescription>
+            Pick a service tier and monthly revenue to convert this lead into a client.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">

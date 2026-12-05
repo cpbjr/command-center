@@ -64,25 +64,25 @@ function savedRow(widget_key: string, state: WidgetState, position: number): Das
 }
 
 const DEFAULT_BOARD = [
-  'today_tasks',
-  'review_inbox',
-  'stage_board',
   'weekly_outreach',
   'appointments',
-  'quiet_leads',
+  'sales_cycle',
   'stage_movement',
-  'mrr',
+  'stage_board',
+  'today_tasks',
+  'review_inbox',
   'expenses',
+  'hourly_rate',
   'pnl',
+  'mrr',
   'cash_runway',
 ]
 
 const DEFAULT_TRAY = [
+  'quiet_leads',
   'lead_sources',
-  'sales_cycle',
   'pipeline_value',
   'revenue_by_client',
-  'hourly_rate',
   'overdue_invoices',
   'bob_activity',
 ]
@@ -97,11 +97,11 @@ describe('buildLayout', () => {
     expect(trayKeys(layout)).toEqual(DEFAULT_TRAY)
     expect(trayKeys(layout)).toContain('lead_sources')
     expect(layout.board.map((item) => item.position)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
     ])
     expect(layout.board[0]).toEqual({
-      key: 'today_tasks',
-      title: "Today's tasks",
+      key: 'weekly_outreach',
+      title: 'Weekly outreach',
       state: 'shown',
       position: 0,
     })
@@ -193,9 +193,9 @@ describe('moveTo, moveUp, moveDown', () => {
 
   it('moves a board item down to a given index and renumbers', () => {
     const moved = moveTo(layout, 'today_tasks', 2)
-    expect(boardKeys(moved).slice(0, 3)).toEqual(['review_inbox', 'stage_board', 'today_tasks'])
+    expect(boardKeys(moved).slice(0, 3)).toEqual(['weekly_outreach', 'appointments', 'today_tasks'])
     expect(moved.board.map((item) => item.position)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
     ])
     // The input layout is untouched.
     expect(boardKeys(layout)).toEqual(DEFAULT_BOARD)
@@ -209,20 +209,20 @@ describe('moveTo, moveUp, moveDown', () => {
   })
 
   it('moves one step with moveUp and moveDown', () => {
-    expect(boardKeys(moveUp(layout, 'stage_board')).slice(0, 3)).toEqual([
+    expect(boardKeys(moveUp(layout, 'stage_board')).slice(2, 5)).toEqual([
+      'sales_cycle',
+      'stage_board',
+      'stage_movement',
+    ])
+    expect(boardKeys(moveDown(layout, 'stage_board')).slice(3, 6)).toEqual([
+      'stage_movement',
       'today_tasks',
       'stage_board',
-      'review_inbox',
-    ])
-    expect(boardKeys(moveDown(layout, 'stage_board')).slice(0, 3)).toEqual([
-      'today_tasks',
-      'review_inbox',
-      'weekly_outreach',
     ])
   })
 
   it('stays put at the ends', () => {
-    expect(boardKeys(moveUp(layout, 'today_tasks'))).toEqual(DEFAULT_BOARD)
+    expect(boardKeys(moveUp(layout, 'weekly_outreach'))).toEqual(DEFAULT_BOARD)
     expect(boardKeys(moveDown(layout, 'cash_runway'))).toEqual(DEFAULT_BOARD)
   })
 
@@ -238,34 +238,37 @@ describe('setWidgetState and undoRemove', () => {
   it('hides then shows a widget at the end of the board', () => {
     const { layout: hidden, previous } = setWidgetState(layout, 'today_tasks', 'hidden')
     expect(boardKeys(hidden)).not.toContain('today_tasks')
-    expect(previous).toEqual({ key: 'today_tasks', index: 0 })
+    expect(previous).toEqual({ key: 'today_tasks', index: 5 })
     const trayItem = hidden.tray.find((item) => item.key === 'today_tasks')
     expect(trayItem?.state).toBe('hidden')
 
     const { layout: shown, previous: shownPrevious } = setWidgetState(hidden, 'today_tasks', 'shown')
     expect(shown.board[shown.board.length - 1].key).toBe('today_tasks')
-    expect(boardKeys(shown)).toEqual([...DEFAULT_BOARD.slice(1), 'today_tasks'])
+    expect(boardKeys(shown)).toEqual([
+      ...DEFAULT_BOARD.filter((key) => key !== 'today_tasks'),
+      'today_tasks',
+    ])
     expect(shownPrevious).toBeNull()
   })
 
   it('removes then undoRemove restores the old index', () => {
-    const { layout: removed, previous } = setWidgetState(layout, 'quiet_leads', 'removed')
-    expect(boardKeys(removed)).not.toContain('quiet_leads')
-    expect(previous).toEqual({ key: 'quiet_leads', index: 5 })
-    expect(removed.tray.find((item) => item.key === 'quiet_leads')?.state).toBe('removed')
+    const { layout: removed, previous } = setWidgetState(layout, 'today_tasks', 'removed')
+    expect(boardKeys(removed)).not.toContain('today_tasks')
+    expect(previous).toEqual({ key: 'today_tasks', index: 5 })
+    expect(removed.tray.find((item) => item.key === 'today_tasks')?.state).toBe('removed')
 
     const restored = undoRemove(removed, previous)
     expect(boardKeys(restored)).toEqual(DEFAULT_BOARD)
     expect(restored.board.map((item) => item.position)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
     ])
-    expect(trayKeys(restored)).not.toContain('quiet_leads')
+    expect(trayKeys(restored)).not.toContain('today_tasks')
   })
 
   it('clamps an undo index past the end of the board', () => {
-    const { layout: removed } = setWidgetState(layout, 'quiet_leads', 'removed')
-    const restored = undoRemove(removed, { key: 'quiet_leads', index: 99 })
-    expect(restored.board[restored.board.length - 1].key).toBe('quiet_leads')
+    const { layout: removed } = setWidgetState(layout, 'today_tasks', 'removed')
+    const restored = undoRemove(removed, { key: 'today_tasks', index: 99 })
+    expect(restored.board[restored.board.length - 1].key).toBe('today_tasks')
   })
 
   it('shows a tray widget at the end of the board without a previous slot', () => {
@@ -297,12 +300,12 @@ describe('toSaveRows', () => {
     const boardRows = rows.filter((row) => row.state === 'shown')
     expect(boardRows.map((row) => row.widget_key)).toEqual(DEFAULT_BOARD)
     expect(boardRows.map((row) => row.position)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
     ])
 
     const hiddenRows = rows.filter((row) => row.state === 'hidden')
     expect(hiddenRows.map((row) => row.widget_key)).toEqual(DEFAULT_TRAY)
-    expect(hiddenRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(hiddenRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5])
   })
 
   it('keeps hidden and removed rows in separate contiguous position groups', () => {
@@ -314,9 +317,9 @@ describe('toSaveRows', () => {
     const rows = toSaveRows(withRemoved)
     expect(rows.find((row) => row.widget_key === 'today_tasks')?.state).toBe('removed')
     const shownRows = rows.filter((row) => row.state === 'shown')
-    expect(shownRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(shownRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     const hiddenRows = rows.filter((row) => row.state === 'hidden')
-    expect(hiddenRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(hiddenRows.map((row) => row.position)).toEqual([0, 1, 2, 3, 4, 5])
     const removedRows = rows.filter((row) => row.state === 'removed')
     expect(removedRows).toEqual([{ widget_key: 'today_tasks', state: 'removed', position: 0 }])
   })
@@ -329,11 +332,34 @@ describe('toSaveRows', () => {
 })
 
 describe('DEFAULT_LAYOUT', () => {
-  it('has 18 entries, 11 shown then 7 hidden, all unique', () => {
+  it('has 18 entries, 12 shown then 6 hidden, all unique', () => {
     expect(DEFAULT_LAYOUT).toHaveLength(18)
-    expect(DEFAULT_LAYOUT.filter((entry) => entry.state === 'shown')).toHaveLength(11)
-    expect(DEFAULT_LAYOUT.filter((entry) => entry.state === 'hidden')).toHaveLength(7)
+    expect(DEFAULT_LAYOUT.filter((entry) => entry.state === 'shown')).toHaveLength(12)
+    expect(DEFAULT_LAYOUT.filter((entry) => entry.state === 'hidden')).toHaveLength(6)
     expect(new Set(DEFAULT_LAYOUT.map((entry) => entry.key)).size).toBe(18)
+  })
+
+  it('leads with the four questions in the approved order', () => {
+    expect(DEFAULT_LAYOUT.map((entry) => entry.key)).toEqual([
+      'weekly_outreach',
+      'appointments',
+      'sales_cycle',
+      'stage_movement',
+      'stage_board',
+      'today_tasks',
+      'review_inbox',
+      'expenses',
+      'hourly_rate',
+      'pnl',
+      'mrr',
+      'cash_runway',
+      'quiet_leads',
+      'lead_sources',
+      'pipeline_value',
+      'revenue_by_client',
+      'overdue_invoices',
+      'bob_activity',
+    ])
   })
 
   it('shows monthly expenses on the board and still keeps every key', () => {

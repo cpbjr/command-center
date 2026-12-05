@@ -3,7 +3,7 @@ import { Check, X, ArrowDown, ArrowUp, Minus } from 'lucide-react'
 import {
   useLatestBaseline,
 } from '@/hooks/use-client-baselines'
-import { formatDate } from '@/lib/format'
+import { formatDateOnly } from '@/lib/format'
 
 interface BaselineWidgetProps {
   contractId: number
@@ -61,7 +61,7 @@ export function BaselineWidget({ contractId }: BaselineWidgetProps) {
       <div className="flex items-center justify-between">
         <span className="text-sm font-semibold">Baseline Snapshot</span>
         <span className="text-xs text-muted-foreground">
-          {formatDate(baseline.snapshot_date)}
+          {formatDateOnly(baseline.snapshot_date)}
         </span>
       </div>
 

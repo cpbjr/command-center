@@ -6,6 +6,7 @@ import { useBusiness } from '@/hooks/use-businesses'
 import { LeadDetail } from '@/components/leads/LeadDetail'
 import { taskCompany } from '@/lib/task-company'
 import { STAGE_LABELS } from '@/lib/lifecycle'
+import { formatDateOnly, isDateOnlyOverdue } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 interface TaskCardProps {
@@ -47,16 +48,7 @@ const STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
 ]
 
 function isOverdue(dueDateStr: string): boolean {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const due = new Date(dueDateStr)
-  due.setHours(0, 0, 0, 0)
-  return due < today
-}
-
-function formatDate(dateStr: string): string {
-  const d = new Date(dateStr)
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return isDateOnlyOverdue(dueDateStr)
 }
 
 export function TaskCard({ task, onEdit }: TaskCardProps) {
@@ -163,7 +155,7 @@ export function TaskCard({ task, onEdit }: TaskCardProps) {
               'ml-auto font-mono text-[11px]',
               overdue ? 'text-bark font-medium' : 'text-text-tertiary',
             )}>
-              {overdue ? '! ' : ''}{formatDate(task.due_date)}
+              {overdue ? '! ' : ''}{formatDateOnly(task.due_date)}
             </span>
           )}
 
@@ -173,7 +165,7 @@ export function TaskCard({ task, onEdit }: TaskCardProps) {
             onClick={(e) => e.stopPropagation()}
           >
             <select
-              value={task.status}
+              value={task.status ?? 'todo'}
               onChange={handleStatusChange}
               className="appearance-none bg-transparent border-none font-mono text-[11px] text-text-tertiary cursor-pointer hover:text-text-secondary outline-none py-0 pl-0 pr-0"
             >
@@ -234,7 +226,7 @@ export function TaskCard({ task, onEdit }: TaskCardProps) {
           'shrink-0 font-mono text-[11px] self-center',
           overdue ? 'text-bark font-medium' : 'text-text-tertiary',
         )}>
-          {formatDate(task.due_date)}
+          {formatDateOnly(task.due_date)}
         </span>
       )}
     </div>

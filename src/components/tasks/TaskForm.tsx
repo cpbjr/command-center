@@ -4,6 +4,7 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -242,6 +243,9 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
       <DialogContent className="sm:max-w-lg flex flex-col max-h-[92dvh] p-0 gap-0">
         <DialogHeader className="shrink-0 px-6 pt-6 pb-4 border-b border-border-light">
           <DialogTitle>{isEditing ? 'Edit Task' : 'New Task'}</DialogTitle>
+          <DialogDescription>
+            Set the task title, category, status, company and due date.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="overflow-y-auto flex-1 min-h-0 px-6 pt-4">
@@ -270,7 +274,7 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <label className="text-sm font-medium">Category</label>
-              <Select value={form.category} onValueChange={(v) => set('category', v as TaskCategory)}>
+              <Select value={form.category ?? 'WPA Own'} onValueChange={(v) => set('category', v as TaskCategory)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -300,7 +304,7 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
           <div className="grid gap-1.5">
             <label className="text-sm font-medium">Status</label>
             <Select
-              value={form.status}
+              value={form.status ?? 'todo'}
               onValueChange={(v) => {
                 const newStatus = v as TaskStatus
                 set('status', newStatus)

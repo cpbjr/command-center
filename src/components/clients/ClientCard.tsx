@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { formatCurrency, formatDate, formatPhone } from '@/lib/format'
+import { formatCurrency, formatDateOnly, formatPhone } from '@/lib/format'
 import { MapPinIcon, PhoneIcon, GlobeIcon, FileText } from 'lucide-react'
 import type { Contract, ServiceTier, ContractStatus } from '@/hooks/use-contracts'
 
@@ -131,7 +131,7 @@ export function ClientCard({ client, onClick, taskCount, documentCount }: Client
         {client.start_date && (
           <div className="flex justify-between pt-1 border-t border-border">
             <span className="text-muted-foreground">Started</span>
-            <span>{formatDate(client.start_date)}</span>
+            <span>{formatDateOnly(client.start_date)}</span>
           </div>
         )}
       </CardContent>

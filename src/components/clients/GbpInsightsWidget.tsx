@@ -7,7 +7,7 @@ import {
   type GbpInsight,
   type GbpInsightInsert,
 } from '@/hooks/use-gbp-insights'
-import { formatDate } from '@/lib/format'
+import { formatDateOnly } from '@/lib/format'
 
 interface GbpInsightsWidgetProps {
   contractId: number
@@ -188,7 +188,7 @@ export function GbpInsightsWidget({ contractId }: GbpInsightsWidgetProps) {
                   const prev = recentFour[i + 1] ?? null
                   return (
                     <tr key={row.id} className="border-b border-muted/40">
-                      <td className="py-1 pr-2 font-mono">{formatDate(row.week_ending)}</td>
+                      <td className="py-1 pr-2 font-mono">{formatDateOnly(row.week_ending)}</td>
                       <td className={`text-right py-1 px-1 tabular-nums ${deltaClass(row.search_views, prev?.search_views ?? null)}`}>
                         {row.search_views ?? '—'}{deltaArrow(row.search_views, prev?.search_views ?? null)}
                       </td>

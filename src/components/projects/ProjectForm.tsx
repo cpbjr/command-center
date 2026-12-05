@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -127,6 +128,9 @@ export function ProjectForm({ open, onOpenChange, project }: ProjectFormProps) {
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{isEditing ? 'Edit Project' : 'New Project'}</DialogTitle>
+          <DialogDescription>
+            Create a project or update its status, dates and budget.
+          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -158,7 +162,7 @@ export function ProjectForm({ open, onOpenChange, project }: ProjectFormProps) {
             <div className="space-y-1">
               <label className="text-sm font-medium text-text-primary">Status</label>
               <Select
-                value={form.status}
+                value={form.status ?? 'active'}
                 onValueChange={(val) => handleChange('status', val as ProjectStatus)}
               >
                 <SelectTrigger className="w-full">
