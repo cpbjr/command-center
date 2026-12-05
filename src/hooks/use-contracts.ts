@@ -2,11 +2,17 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/lib/database.types'
 import { queryKeys } from '@/lib/query-keys'
+import { SERVICE_TIERS } from '@/lib/tiers'
+import type { RetiredTier } from '@/lib/tiers'
 
 type ContractRow = Database['wpa']['Tables']['wpa_contracts']['Row']
 type BusinessRow = Database['wpa']['Tables']['wpa_businesses']['Row']
 
-export type ServiceTier = 'Lazy Ranking' | 'Core 30' | 'Geographic Expansion' | 'Quick Win'
+// Plan v3: the five tier names live in src/lib/tiers.ts. A legacy value still
+// reads as stored text and is marked retired at render time, so a contract row
+// can hold either a current name or a retired one.
+export type ServiceTier = (typeof SERVICE_TIERS)[number]
+export type StoredServiceTier = ServiceTier | RetiredTier
 export type ContractStatus = 'active' | 'paused' | 'churned'
 
 export type ContractBusiness = Pick<
@@ -17,7 +23,7 @@ export type ContractBusiness = Pick<
 // Generated contract row with the domain enums narrowed and the selected
 // wpa_businesses join added.
 export type Contract = Omit<ContractRow, 'service_tier' | 'status'> & {
-  service_tier: ServiceTier
+  service_tier: StoredServiceTier
   status: ContractStatus
   wpa_businesses?: ContractBusiness
 }

@@ -17,7 +17,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useUpdateContract } from '@/hooks/use-contracts'
-import type { Contract, ContractUpdate, ServiceTier, ContractStatus } from '@/hooks/use-contracts'
+import type {
+  Contract,
+  ContractUpdate,
+  StoredServiceTier,
+  ContractStatus,
+} from '@/hooks/use-contracts'
+import { SERVICE_TIERS, tierLabel } from '@/lib/tiers'
 import { ContactList } from '@/components/contacts/ContactList'
 import { EntityTaskList } from '@/components/tasks/EntityTaskList'
 import { ActivityFeed } from '@/components/shared/ActivityFeed'
@@ -34,7 +40,7 @@ interface ClientFormProps {
 }
 
 type FormValues = {
-  service_tier: ServiceTier
+  service_tier: StoredServiceTier
   monthly_revenue: string
   current_phase: string
   next_action: string
@@ -44,7 +50,6 @@ type FormValues = {
   folder_path: string
 }
 
-const SERVICE_TIERS: ServiceTier[] = ['Lazy Ranking', 'Core 30', 'Geographic Expansion', 'Quick Win']
 const STATUSES: ContractStatus[] = ['active', 'paused', 'churned']
 const STATUS_LABELS: Record<ContractStatus, string> = {
   active: 'Active',
@@ -53,7 +58,7 @@ const STATUS_LABELS: Record<ContractStatus, string> = {
 }
 
 const emptyForm = (): FormValues => ({
-  service_tier: 'Lazy Ranking',
+  service_tier: SERVICE_TIERS[0],
   monthly_revenue: '',
   current_phase: '',
   next_action: '',
@@ -65,7 +70,7 @@ const emptyForm = (): FormValues => ({
 
 function clientToForm(client: Contract): FormValues {
   return {
-    service_tier: client.service_tier ?? 'Lazy Ranking',
+    service_tier: client.service_tier ?? SERVICE_TIERS[0],
     monthly_revenue: client.monthly_revenue != null ? String(client.monthly_revenue) : '',
     current_phase: client.current_phase ?? '',
     next_action: client.next_action ?? '',
@@ -89,15 +94,26 @@ function ClientFormFields({
   isEdit: boolean
   onCancel: () => void
 }) {
+  const tierOptions = (SERVICE_TIERS as readonly string[]).includes(values.service_tier)
+    ? [...SERVICE_TIERS]
+    : [values.service_tier, ...SERVICE_TIERS]
+
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-1">
           <label className="text-sm font-medium">Service Tier</label>
-          <Select value={values.service_tier} onValueChange={(v) => set('service_tier', v as ServiceTier)}>
+          <Select value={values.service_tier} onValueChange={(v) => set('service_tier', v as StoredServiceTier)}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              {SERVICE_TIERS.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+              {tierOptions.map((t) => {
+                const current = (SERVICE_TIERS as readonly string[]).includes(t)
+                return (
+                  <SelectItem key={t} value={t} disabled={!current}>
+                    {tierLabel(t)}
+                  </SelectItem>
+                )
+              })}
             </SelectContent>
           </Select>
         </div>
