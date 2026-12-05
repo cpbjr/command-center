@@ -238,6 +238,7 @@ export type Database = {
           rating: number | null
           raw_data: Json | null
           search_query: string
+          summary: string | null
           updated_at: string
           user_rating_count: number | null
           website_url: string | null
@@ -265,6 +266,7 @@ export type Database = {
           rating?: number | null
           raw_data?: Json | null
           search_query?: string
+          summary?: string | null
           updated_at?: string
           user_rating_count?: number | null
           website_url?: string | null
@@ -949,6 +951,7 @@ export type Database = {
           project_id: number | null
           recurrence_rule: string | null
           status: string
+          summary: string | null
           tags: string[] | null
           title: string
           updated_at: string
@@ -970,6 +973,7 @@ export type Database = {
           project_id?: number | null
           recurrence_rule?: string | null
           status?: string
+          summary?: string | null
           tags?: string[] | null
           title: string
           updated_at?: string
@@ -991,6 +995,7 @@ export type Database = {
           project_id?: number | null
           recurrence_rule?: string | null
           status?: string
+          summary?: string | null
           tags?: string[] | null
           title?: string
           updated_at?: string

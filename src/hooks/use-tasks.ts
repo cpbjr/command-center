@@ -42,6 +42,7 @@ export type TaskInsert = {
   recurrence_rule?: string | null
   tags?: string[]
   notes?: string | null
+  summary?: string | null
   assigned_to?: TaskAssignee
   completed_at?: string | null
 }
