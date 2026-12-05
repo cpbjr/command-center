@@ -49,8 +49,13 @@ const business: Business = {
   user_rating_count: 12,
   latest_score: 3,
   notes: '',
+  summary: null,
   folder_path: null,
   lead_source: 'referral',
+}
+
+function makeBusiness(overrides: Partial<Business> = {}): Business {
+  return { ...business, ...overrides }
 }
 
 beforeEach(() => {
@@ -82,5 +87,72 @@ describe('LeadDetail lead source', () => {
     fireEvent.change(field, { target: { value: 'maps_scan' } })
 
     expect(hooks.mutate).toHaveBeenCalledWith({ id: 'b1', lead_source: 'maps_scan' })
+  })
+})
+
+describe('LeadDetail summary and history toggle', () => {
+  it('shows No summary yet when the business has no summary', () => {
+    render(<LeadDetail business={makeBusiness()} open onOpenChange={() => {}} />)
+
+    expect(screen.getByTestId('lead-summary').textContent).toBe('No summary yet')
+  })
+
+  it('renders a 400 character summary with a newline, unclamped', () => {
+    const long = `${'word '.repeat(79).trim()}\nsecond line`
+    render(<LeadDetail business={makeBusiness({ summary: long })} open onOpenChange={() => {}} />)
+
+    const node = screen.getByTestId('lead-summary')
+    expect(node.textContent).toBe(long)
+    expect(node.className).not.toMatch(/line-clamp|truncate/)
+    expect(node.className).toContain('whitespace-pre-wrap')
+  })
+
+  it('starts closed and toggles standing notes and activity with aria-expanded', () => {
+    render(
+      <LeadDetail
+        business={makeBusiness({ notes: 'Ask for Maritza.' })}
+        open
+        onOpenChange={() => {}}
+      />,
+    )
+
+    const closed = screen.getByRole('button', { name: 'Notes and history' })
+    expect(closed.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('Standing Notes')).toBeNull()
+
+    fireEvent.click(closed)
+    const opened = screen.getByRole('button', { name: 'Hide notes and history' })
+    expect(opened.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('Standing Notes')).toBeTruthy()
+    expect(screen.getByTestId('lead-history')).toBeTruthy()
+
+    fireEvent.click(opened)
+    expect(
+      screen.getByRole('button', { name: 'Notes and history' }).getAttribute('aria-expanded'),
+    ).toBe('false')
+    expect(screen.queryByText('Standing Notes')).toBeNull()
+  })
+
+  it('keeps the phone number a tel: link', () => {
+    render(<LeadDetail business={makeBusiness()} open onOpenChange={() => {}} />)
+
+    expect(document.querySelector('a[href^="tel:"]')).toBeTruthy()
+  })
+
+  it('renders a very long company name in full at phone width', () => {
+    const longName = `Very Long Company Name ${'x'.repeat(160)}`
+    const originalWidth = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 })
+    try {
+      render(
+        <LeadDetail business={makeBusiness({ name: longName })} open onOpenChange={() => {}} />,
+      )
+
+      const title = screen.getByText(longName)
+      expect(title.textContent).toBe(longName)
+      expect(title.className).not.toMatch(/truncate/)
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth })
+    }
   })
 })

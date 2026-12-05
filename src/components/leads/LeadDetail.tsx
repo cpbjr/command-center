@@ -35,6 +35,7 @@ import { EntityTaskList } from '@/components/tasks/EntityTaskList'
 import { ActivityFeed } from '@/components/shared/ActivityFeed'
 import { DocumentList } from '@/components/clients/DocumentList'
 import { formatDate, formatPhone } from '@/lib/format'
+import { summaryText } from '@/lib/summary'
 import {
   MapPinIcon,
   PhoneIcon,
@@ -117,6 +118,8 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
   const [localNotes, setLocalNotes] = useState(business?.notes ?? '')
   const [localFolderPath, setLocalFolderPath] = useState(business?.folder_path ?? '')
   const [saveIndicator, setSaveIndicator] = useState<'idle' | 'saving' | 'saved'>('idle')
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const historyId = business ? `lead-history-${business.id}` : 'lead-history'
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -124,6 +127,7 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
     setLocalNotes(business?.notes ?? '')
     setLocalFolderPath(business?.folder_path ?? '')
     setSaveIndicator('idle')
+    setHistoryOpen(false)
   }, [business?.id])
 
   const handleNotesBlur = useCallback(() => {
@@ -177,9 +181,15 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
     setEndEngagementOpen(false)
   }
 
+  // Closing the sheet also closes the history behind the toggle.
+  function handleOpenChange(next: boolean) {
+    if (!next) setHistoryOpen(false)
+    onOpenChange(next)
+  }
+
   return (
     <>
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       {/* Bottom drawer on mobile (thumb-reachable, full dynamic height); classic
           right rail on sm+. p-0 so the sticky header can span edge-to-edge. */}
       <SheetContent
@@ -203,6 +213,11 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                         <span>{formatCategory(business.gbp_categories[0])}</span>
                       )}
                       {extractCity(business.address) && <span>{extractCity(business.address)}</span>}
+                      {business.phone && (
+                        <a href={`tel:${business.phone}`} className="hover:underline text-primary">
+                          {formatPhone(business.phone)}
+                        </a>
+                      )}
                     </div>
                   </SheetDescription>
                 </div>
@@ -232,6 +247,17 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
 
         <ScrollArea className="flex-1 min-h-0">
           <div className="p-5 space-y-6">
+              {/* Summary first: the only body text, wraps, never clamped. */}
+              <section className="space-y-2" aria-label="Summary">
+                <h3 className="section-eyebrow">Summary</h3>
+                <p
+                  data-testid="lead-summary"
+                  className="text-sm leading-relaxed whitespace-pre-wrap break-words"
+                >
+                  {summaryText(business.summary)}
+                </p>
+              </section>
+
               <>
                 <Tabs defaultValue="details">
                   <TabsList className="w-full h-auto gap-0.5 p-1">
@@ -298,27 +324,6 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                       businessId={business.id}
                       value={business.lead_source ?? null}
                     />
-
-                    {/* Standing notes — persistent context about the business,
-                        distinct from the timestamped Activity Log below. Auto-saves on blur. */}
-                    <section className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <h3 className="section-eyebrow">Standing Notes</h3>
-                        {saveIndicator === 'saving' && (
-                          <span className="text-meta text-muted-foreground animate-pulse">Saving…</span>
-                        )}
-                        {saveIndicator === 'saved' && (
-                          <span className="text-meta text-needle">Saved</span>
-                        )}
-                      </div>
-                      <textarea
-                        className="w-full min-h-[88px] resize-y rounded-lg border border-input bg-card px-3 py-2.5 text-sm leading-relaxed placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                        placeholder="Pinned context — who to ask for, decision-maker, quirks. Time-stamped events go in the Activity Log below."
-                        value={localNotes}
-                        onChange={(e) => setLocalNotes(e.target.value)}
-                        onBlur={handleNotesBlur}
-                      />
-                    </section>
 
                     {/* Contact info */}
                     <section className="space-y-2">
@@ -452,11 +457,6 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                       <EntityTaskList businessId={business.id} businessName={business.name} />
                     </section>
 
-                    {/* Activity Log */}
-                    <section className="space-y-2">
-                      <ActivityFeed businessId={business.id} />
-                    </section>
-
                     {/* Discovery info */}
                     <section className="space-y-2">
                       <h3 className="section-eyebrow">
@@ -488,6 +488,47 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                         )}
                       </div>
                     </section>
+
+                    {/* One toggle: standing notes and activity live behind it. */}
+                    <Button
+                      variant="outline"
+                      className="w-full h-11"
+                      aria-expanded={historyOpen}
+                      aria-controls={historyId}
+                      onClick={() => setHistoryOpen((current) => !current)}
+                    >
+                      {historyOpen ? 'Hide notes and history' : 'Notes and history'}
+                    </Button>
+
+                    {historyOpen && (
+                      <div id={historyId} className="space-y-6" data-testid="lead-history">
+                        {/* Standing notes — persistent context about the business,
+                            distinct from the timestamped Activity Log. Auto-saves on blur. */}
+                        <section className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <h3 className="section-eyebrow">Standing Notes</h3>
+                            {saveIndicator === 'saving' && (
+                              <span className="text-meta text-muted-foreground animate-pulse">Saving…</span>
+                            )}
+                            {saveIndicator === 'saved' && (
+                              <span className="text-meta text-needle">Saved</span>
+                            )}
+                          </div>
+                          <textarea
+                            aria-label="Standing notes"
+                            className="w-full min-h-[88px] resize-y rounded-lg border border-input bg-card px-3 py-2.5 text-sm leading-relaxed placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                            placeholder="Pinned context — who to ask for, decision-maker, quirks. Time-stamped events go in the Activity Log below."
+                            value={localNotes}
+                            onChange={(e) => setLocalNotes(e.target.value)}
+                            onBlur={handleNotesBlur}
+                          />
+                        </section>
+
+                        <section className="space-y-2">
+                          <ActivityFeed businessId={business.id} />
+                        </section>
+                      </div>
+                    )}
                   </TabsContent>
 
                   <TabsContent value="docs" className="pt-2 space-y-3">

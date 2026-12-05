@@ -17,6 +17,7 @@ import { useTasks, type Task, type TaskPriority, type TaskStatus } from '@/hooks
 import { lastActivity, otherOpenTasks, taskCompany, type CompanyRef } from '@/lib/task-company'
 import { STAGE_LABELS } from '@/lib/lifecycle'
 import { formatDate, formatDateOnly, formatPhone } from '@/lib/format'
+import { summaryText } from '@/lib/summary'
 import {
   PhoneIcon,
   GlobeIcon,
@@ -229,11 +230,14 @@ export function TaskDetail({
   const company = task ? taskCompany(task) : null
   const [denyOpen, setDenyOpen] = useState(false)
   const [denyNote, setDenyNote] = useState('')
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const historyId = task ? `task-history-${task.id}` : 'task-history'
 
-  // A sheet reopened on another task starts with the deny form closed.
+  // A sheet reopened on another task starts with the deny form and history closed.
   useEffect(() => {
     setDenyOpen(false)
     setDenyNote('')
+    setHistoryOpen(false)
   }, [task?.id, open])
 
   return (
@@ -287,6 +291,17 @@ export function TaskDetail({
 
             <ScrollArea className="flex-1 min-h-0">
               <div className="p-5 space-y-6">
+                {/* Summary first: the only body text, wraps, never clamped. */}
+                <section className="space-y-2" aria-label="Summary">
+                  <h3 className="section-eyebrow">Summary</h3>
+                  <p
+                    data-testid="task-summary"
+                    className="text-sm leading-relaxed whitespace-pre-wrap break-words"
+                  >
+                    {summaryText(task.summary)}
+                  </p>
+                </section>
+
                 {/* Company block — only when the task is linked to a company */}
                 {company && <CompanyBlock company={company} taskId={task.id} />}
 
@@ -300,18 +315,6 @@ export function TaskDetail({
                       ? formatDateOnly(task.due_date)
                       : <span className="text-muted-foreground">None</span>}
                   </Row>
-                  {task.description && (
-                    <div className="space-y-1">
-                      <p className="text-xs font-medium text-muted-foreground">Description</p>
-                      <p className="text-sm leading-relaxed whitespace-pre-wrap">{task.description}</p>
-                    </div>
-                  )}
-                  {task.notes && (
-                    <div className="space-y-1">
-                      <p className="text-xs font-medium text-muted-foreground">Notes</p>
-                      <p className="text-sm leading-relaxed whitespace-pre-wrap">{task.notes}</p>
-                    </div>
-                  )}
                 </section>
 
                 {/* Review actions — inbox only; the tasks page passes neither. */}
@@ -380,29 +383,62 @@ export function TaskDetail({
                   </section>
                 )}
 
-                {/* Task events */}
-                <section className="space-y-2">
-                  <h3 className="section-eyebrow">Events</h3>
-                  {!events || events.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No events yet</p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {events.map((event) => (
-                        <li key={event.id} className="text-sm space-y-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-[10px] tracking-wider text-text-tertiary uppercase">
-                              {event.actor} · {event.kind}
-                            </span>
-                            <span className="font-mono text-[10px] text-text-tertiary">
-                              {formatDate(event.created_at)}
-                            </span>
-                          </div>
-                          {event.body && <p className="leading-relaxed">{event.body}</p>}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
+                {/* One toggle for the long text: description, notes, events. */}
+                <Button
+                  variant="outline"
+                  className="w-full h-11"
+                  aria-expanded={historyOpen}
+                  aria-controls={historyId}
+                  onClick={() => setHistoryOpen((current) => !current)}
+                >
+                  {historyOpen ? 'Hide notes and history' : 'Notes and history'}
+                </Button>
+
+                {historyOpen && (
+                  <div id={historyId} className="space-y-6" data-testid="task-history">
+                    {task.description && (
+                      <div className="space-y-1">
+                        <p className="text-xs font-medium text-muted-foreground">Description</p>
+                        <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
+                          {task.description}
+                        </p>
+                      </div>
+                    )}
+                    {task.notes && (
+                      <div className="space-y-1">
+                        <p className="text-xs font-medium text-muted-foreground">Notes</p>
+                        <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
+                          {task.notes}
+                        </p>
+                      </div>
+                    )}
+                    {events && events.length > 0 && (
+                      <section className="space-y-2">
+                        <h3 className="section-eyebrow">Events</h3>
+                        <ul className="space-y-2">
+                          {events.map((event) => (
+                            <li key={event.id} className="text-sm space-y-0.5">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-[10px] tracking-wider text-text-tertiary uppercase">
+                                  {event.actor} · {event.kind}
+                                </span>
+                                <span className="font-mono text-[10px] text-text-tertiary">
+                                  {formatDate(event.created_at)}
+                                </span>
+                              </div>
+                              {event.body && <p className="leading-relaxed">{event.body}</p>}
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+                    {!task.description && !task.notes && (!events || events.length === 0) && (
+                      <p className="text-sm text-muted-foreground">
+                        No notes, description or events yet
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             </ScrollArea>
           </>

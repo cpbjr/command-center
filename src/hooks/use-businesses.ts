@@ -18,6 +18,26 @@ function invalidateBusinessCaches(queryClient: QueryClient) {
   }
 }
 
+/**
+ * `wpa_businesses_with_score` is a stored view that predates the `summary`
+ * column, so it does not expose it. Read summary from the base table for the
+ * rows in hand and merge it in. No SQL, no view change.
+ */
+async function attachSummaries(rows: Business[]): Promise<Business[]> {
+  if (rows.length === 0) return rows
+
+  const ids = rows.map((row) => row.id)
+  const { data, error } = await supabase
+    .from('wpa_businesses')
+    .select('id, summary')
+    .in('id', ids)
+
+  if (error) throw error
+
+  const byId = new Map((data ?? []).map((row) => [row.id, row.summary]))
+  return rows.map((row) => ({ ...row, summary: byId.get(row.id) ?? null }))
+}
+
 export interface Business {
   id: string
   name: string
@@ -37,6 +57,7 @@ export interface Business {
   user_rating_count: number | null
   latest_score: number | null
   notes: string
+  summary?: string | null
   folder_path: string | null
   lead_source: LeadSource | null
 }
@@ -118,7 +139,7 @@ export function useBusinesses(options: UseBusinessesOptions) {
       if (error) throw error
 
       return {
-        data: (data as Business[]) ?? [],
+        data: await attachSummaries((data as Business[]) ?? []),
         count: count ?? 0,
       }
     },
@@ -146,7 +167,9 @@ export function useBusiness(businessId: string | null) {
         .maybeSingle()
 
       if (error) throw error
-      return (data as Business | null) ?? null
+      if (!data) return null
+      const [business] = await attachSummaries([data as Business])
+      return business
     },
   })
 }
