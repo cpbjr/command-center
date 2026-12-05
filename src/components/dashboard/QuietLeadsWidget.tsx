@@ -7,17 +7,29 @@ import {
   formatMovementDate,
   stageLabel,
 } from '@/lib/crm-widgets'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 const dayButtonClass =
   'inline-flex min-h-11 items-center justify-center rounded-md border px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pine-mid'
 
+// How many quiet leads the table prints before it asks for a click.
+const QUIET_LEAD_ROW_LIMIT = 10
+
 // Quiet leads: open leads and prospects with no call, email or text in the
-// chosen number of days. The count is a table of text, not a chart.
+// chosen number of days. The count is a table of text, not a chart. Ten rows
+// print at rest, the rest are one outline button away.
 export default function QuietLeadsWidget() {
   const [days, setDays] = useState<number>(DEFAULT_QUIET_LEAD_DAYS)
+  // The day count the list was expanded for. Changing days makes this stale,
+  // so the list falls back to collapsed without an effect. Nothing persists
+  // across a reload.
+  const [expandedForDays, setExpandedForDays] = useState<number | null>(null)
   const { data, isLoading, error } = useQuietLeads(days)
   const rows = data ?? []
+  const expanded = expandedForDays === days
+  const visibleRows = expanded ? rows : rows.slice(0, QUIET_LEAD_ROW_LIMIT)
+  const hasMore = rows.length > QUIET_LEAD_ROW_LIMIT
 
   return (
     <div className="mt-3">
@@ -77,7 +89,7 @@ export default function QuietLeadsWidget() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {visibleRows.map((row) => (
               <tr key={row.business_id} className="border-b border-border-subtle last:border-0">
                 <th scope="row" className="py-1 text-left font-normal text-text-primary">
                   {row.business_name}
@@ -93,6 +105,17 @@ export default function QuietLeadsWidget() {
             ))}
           </tbody>
         </table>
+      )}
+
+      {hasMore && (
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-3 w-full"
+          onClick={() => setExpandedForDays(expanded ? null : days)}
+        >
+          {expanded ? 'Show fewer' : `Show all ${rows.length}`}
+        </Button>
       )}
     </div>
   )
