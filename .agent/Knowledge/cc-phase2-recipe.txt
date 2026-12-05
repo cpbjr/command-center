@@ -1,0 +1,56 @@
+Page heading stays Dashboard. Drop the drag sentence. Tabs and the gate sit under it, not in the top header. Leave that header. No tray, drag, or saved layout on any tab. Loading and error keep the existing lines.
+
+1. Tabs
+
+Figure: none. Order: Today, Sales, Finances. Today is the default. Tabs sit above the gate strip.
+Active: existing line tabs, text-primary, semibold, existing underline. Inactive: text-tertiary. No pill. No icon.
+Reload: same dashboard route, query key tab, values today, sales, finances. Missing or unknown is Today. No new route.
+Phone: at 360, full width, three equal labels, small text, no scroll. Tap height matches the header menu button, not the short tabs list.
+
+2. Gate strip
+
+Left figure: Denver calendar days to 2027-03-31. 0 on that date. Never negative. One digit and four digits share one tabular slot. Label: Days left. The date is meta on that label, not a third figure.
+Right figure: 0 of 1 until the first collected payment, then 1 of 1. Not past the first. A contract or MRR is not that payment. Label: Paying clients.
+Order: days, then paying clients. Figure over label. Two equal halves.
+Figures: text-primary, sheet-title serif, not the card number. Done adds Done in needle on the paying label. Day count stays. No fill.
+Parchment, bottom border, no radius, shadow, or hover. Shorter than the header: one figure line, one label line. Scrolls. Not sticky. Clear of the bottom nav.
+Phone: side by side at 360. The figure does not wrap. The label may.
+No collected-payment fact: stay at 0 of 1. Count Denver days, not the phone calendar. Loading clears both figures. Failure: Could not load.
+
+3. Today
+
+Who to call. Figure: none. Label: Who to call. Three at most, given order. No why-today field: do not invent one. Not quiet leads.
+Row: name, phone, reason. Name opens the lead sheet. Phone is a tel link; missing reads No phone. Reason: one truncated line, or blank. Menu-button height.
+Clean empty: No calls today. Not No data yet.
+Due or overdue. Figure: the date, date-only form. Label: Due or overdue. One line: name, then date. Name truncates. Date does not. Overdue is the date, not a day count and not the word Overdue. Earliest first. Opens the task sheet. Clean empty: None due. Drop the count card.
+Then only the review inbox, with its list and approve, deny, and note.
+Off this tab: appointments, weekly outreach, sales and stage cards, money cards, quiet leads, Bob activity.
+Phone: one column. Reason and task name truncate in the row. No sideways scroll.
+
+4. Sales
+
+One column. Fixed order.
+Calls against 3 a day. Existing calls card, the only bar. Figure: calls against pace due today, weekdays times 3. Label: pace line, then week target. Good: toward the pace. Behind: same pine bar, short. No data: No data yet. 0 is a number.
+Under 10 a week. Same count, under that line, not a bar. Label: Under 10 this week, or 10 or more. Number text-primary. Label secondary. No week row: line absent.
+Stops, in order. Count at 60 touches, no conversation. Label: 60 touches, no conversation. Then count at 15 conversations, no close. Label: 15 conversations, no close. 0 prints as 0. 1 or more adds Stop, text-secondary. No names. Missing is No data yet, not 0. Neither measure exists yet.
+Open deals. Label: Open deals. Figure: days in stage. Most days first. No stage date is last, No data yet, not 0. Row: name, days, next action. Stage is meta under the name. Name opens the sheet. Next action, or None. Days stay one colour. No rows: No data yet.
+Phone: name, then days and next action. Next action truncates. No sideways scroll. Not the wide stage table.
+
+5. Finances
+
+Four existing cards. One column.
+Order: money spent, MRR, P&L, runway. Spent is this month's expenses, whole dollars, month under the figure. MRR, P&L rows, and runway (cash, burn, months) stay.
+MRR has no goal. Quiet week-target line: Goal and whole dollars once supplied, else No goal yet. Do not invent it. Not a bar.
+Whole dollars stay, including a negative net as a plain minus. No cents formatter.
+Off this tab: hourly rate, revenue by client, overdue invoices.
+Phone: one column. Each P&L month stacks into labelled rows, like the runway card, so 360 does not scroll sideways. Laptop keeps the table.
+
+6. Phone sheets
+
+Bottom drawer on the phone. Right rail from the small breakpoint up.
+Order: grip, header, summary, decision actions, one toggle, hidden text.
+Header stays: title, meta rail, close. Task keeps Edit. Lead keeps score and delete. Phone is a header tel link.
+Summary is new, first in the scroll, only body text. Wraps, unclamped, not the description. Empty: No summary yet. Waits for the record.
+Toggle: existing outline button, full width, menu-button height. Closed: Notes and history. Open: Hide notes and history. Starts closed.
+Behind it: standing notes, description, events. Lead has no description. Details and Docs stay. Toggle is inside Details. Task review stays above the toggle.
+Phone: no sideways scroll at 360. Summary, title, status row, and events wrap. Notes field is full width.

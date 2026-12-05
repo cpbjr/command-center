@@ -1,95 +1,120 @@
-import { useRef } from 'react'
-import {
-  useDashboardLayout,
-  useSaveLayout,
-  useSavedLayout,
-  useWidgetCatalog,
-} from '@/hooks/use-dashboard'
-import { moveTo, setWidgetState, undoRemove } from '@/lib/dashboard-layout'
-import type { SavedSlot } from '@/lib/dashboard-layout'
-import type { WidgetState } from '@/lib/widgets'
-import WidgetBoard from '@/components/dashboard/WidgetBoard'
-import type { BoardItem } from '@/components/dashboard/WidgetBoard'
-import WidgetTray from '@/components/dashboard/WidgetTray'
+import { Suspense, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { useWidgetCatalog } from '@/hooks/use-dashboard'
+import { useBusiness } from '@/hooks/use-businesses'
+import { WIDGET_COMPONENTS } from '@/lib/widgets'
+import type { WidgetKey } from '@/lib/widgets'
+import { FINANCES_WIDGETS, SALES_WIDGETS, parseTab } from '@/lib/dashboard-tabs'
+import type { DashboardTab } from '@/lib/dashboard-tabs'
+import { toTitleCase } from '@/lib/card-title'
+import DashboardTabs from '@/components/dashboard/DashboardTabs'
+import GateStrip from '@/components/dashboard/GateStrip'
+import CallList from '@/components/dashboard/CallList'
+import DueOrOverdue from '@/components/dashboard/DueOrOverdue'
+import ReviewInboxWidget from '@/components/dashboard/ReviewInboxWidget'
+import { LeadDetail } from '@/components/leads/LeadDetail'
+
+// One card body from the registry, lazy-loaded. A key with no entry still
+// renders, the same as the old board.
+function WidgetBody({ widgetKey }: { widgetKey: WidgetKey }) {
+  const Body = WIDGET_COMPONENTS[widgetKey]
+  if (!Body) {
+    return <p className="mt-2 text-xs text-text-tertiary">Data arrives in a later card.</p>
+  }
+  return (
+    <Suspense fallback={<p className="mt-3 text-sm text-text-tertiary">Loading...</p>}>
+      <Body />
+    </Suspense>
+  )
+}
+
+// One fixed column, in the order the recipe gives. No drag, no tray, no saved
+// layout: the tab decides the order.
+function WidgetColumn({
+  widgets,
+  titles,
+}: {
+  widgets: WidgetKey[]
+  titles: Map<string, string>
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      {widgets.map((key) => (
+        <article
+          key={key}
+          data-widget={key}
+          className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm"
+        >
+          <h2 className="text-[1.2rem] font-semibold text-text-primary">
+            {toTitleCase(titles.get(key) ?? key.replace(/_/g, ' '))}
+          </h2>
+          <div data-card-body className="min-w-0 overflow-hidden">
+            <WidgetBody widgetKey={key} />
+          </div>
+        </article>
+      ))}
+    </div>
+  )
+}
+
+// Today is the call list, the due list and the review inbox. Nothing else.
+function TodayColumn({ today }: { today: Date }) {
+  const [openLeadId, setOpenLeadId] = useState<string | null>(null)
+  const { data: openLead } = useBusiness(openLeadId)
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm">
+        <CallList today={today} onOpenLead={setOpenLeadId} />
+      </section>
+
+      <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm">
+        <DueOrOverdue today={today} />
+      </section>
+
+      <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm">
+        <h2 className="text-[1.2rem] font-semibold text-text-primary">Review inbox</h2>
+        <ReviewInboxWidget />
+      </section>
+
+      <LeadDetail
+        business={openLead ?? null}
+        open={openLeadId !== null}
+        onOpenChange={(open) => {
+          if (!open) setOpenLeadId(null)
+        }}
+      />
+    </div>
+  )
+}
 
 export default function DashboardPage() {
-  const { layout, isLoading, error } = useDashboardLayout()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const active = parseTab(searchParams.get('tab'))
+  const today = useMemo(() => new Date(), [])
   const catalog = useWidgetCatalog()
-  // Same query useDashboardLayout reads, so Retry refetches the layout rows.
-  const savedLayout = useSavedLayout()
-  const saveLayout = useSaveLayout()
-  // The slot a removed card came from, so Undo can put it back.
-  const lastRemoved = useRef<SavedSlot | null>(null)
 
-  const catalogByKey = new Map((catalog.data ?? []).map((row) => [row.widget_key, row]))
-  const boardItems: BoardItem[] = layout.board.map((item) => {
-    const row = catalogByKey.get(item.key)
-    return { ...item, size: row?.size, agentDescription: row?.agent_description }
-  })
+  const titles = new Map((catalog.data ?? []).map((row) => [row.widget_key, row.title]))
 
-  function handleMove(key: string, toIndex: number) {
-    lastRemoved.current = null
-    saveLayout.mutate(moveTo(layout, key, toIndex))
-  }
-
-  function handleSetState(key: string, state: WidgetState) {
-    const result = setWidgetState(layout, key, state)
-    lastRemoved.current = state === 'removed' ? result.previous : null
-    saveLayout.mutate(result.layout)
-  }
-
-  function handleUndo() {
-    if (!lastRemoved.current) return
-    saveLayout.mutate(undoRemove(layout, lastRemoved.current))
-    lastRemoved.current = null
-  }
-
-  if (isLoading) {
-    return (
-      <div className="px-4 py-10 text-sm text-text-tertiary md:px-6">Loading dashboard...</div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="flex flex-col items-start gap-3 px-4 py-10 md:px-6">
-        <p className="text-sm text-text-secondary">Could not load the dashboard.</p>
-        <button
-          type="button"
-          onClick={() => {
-            void savedLayout.refetch()
-          }}
-          className="inline-flex min-h-11 items-center justify-center rounded-md border border-pine-mid/40 px-4 text-sm font-medium text-pine-deep hover:bg-pine-light/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pine-mid"
-        >
-          Retry
-        </button>
-      </div>
-    )
+  function selectTab(tab: DashboardTab) {
+    const next = new URLSearchParams(searchParams)
+    next.set('tab', tab)
+    setSearchParams(next, { replace: true })
   }
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6">
       <header>
         <h1 className="text-2xl font-semibold text-text-primary">Dashboard</h1>
-        <p className="mt-1 text-sm text-text-tertiary">
-          Drag a card to reorder it, or use its move buttons.
-        </p>
       </header>
 
-      {saveLayout.error && (
-        <p role="alert" className="text-sm text-destructive">
-          Could not save the layout. Your last saved order is back.
-        </p>
-      )}
+      <DashboardTabs active={active} onChange={selectTab} />
 
-      <WidgetBoard
-        board={boardItems}
-        onMove={handleMove}
-        onSetState={handleSetState}
-        onUndo={handleUndo}
-      />
+      <GateStrip today={today} />
 
-      <WidgetTray tray={layout.tray} onSetState={handleSetState} />
+      {active === 'today' && <TodayColumn today={today} />}
+      {active === 'sales' && <WidgetColumn widgets={SALES_WIDGETS} titles={titles} />}
+      {active === 'finances' && <WidgetColumn widgets={FINANCES_WIDGETS} titles={titles} />}
     </div>
   )
 }
