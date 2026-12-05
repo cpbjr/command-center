@@ -1,7 +1,7 @@
 -- Migration: human summaries on tasks and companies, outcome on activity
 -- Date: 2026-12-05
 -- Plan: .agent/Tasks/Implementation/2026-12-05-cc-phase2-plan.md
--- Undo: supabase/undo-20261205120000-summary-and-outcome.sql
+-- Undo: supabase/undo-20261205175934-summary-and-outcome.sql
 --
 -- Additive only. No backfill, no policy change, no data rewrite.
 -- The close-out cron writes these; the cards read them. Activity already had
