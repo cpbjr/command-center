@@ -14,7 +14,7 @@ const canRead = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/supabase', () => ({ supabase: { schema: db.schema } }))
 vi.mock('@/hooks/use-dashboard', () => ({ useCanReadBooks: canRead }))
 
-import { GATE_DATE, daysLeftToGate, isGateMet } from './gate'
+import { GATE_DATE, GATE_WINDOW_START, daysLeftToGate, gateProgress, isGateMet } from './gate'
 import { useGate } from '@/hooks/use-gate'
 import GateStrip from '@/components/dashboard/GateStrip'
 
@@ -80,6 +80,23 @@ describe('daysLeftToGate', () => {
   })
 })
 
+describe('gateProgress', () => {
+  it('starts at zero on the plan date and is full on the gate date', () => {
+    expect(GATE_WINDOW_START).toBe('2026-11-30')
+    expect(gateProgress(new Date('2026-11-30T12:00:00-07:00'))).toBe(0)
+    expect(gateProgress(new Date('2027-03-31T00:00:00-06:00'))).toBe(1)
+  })
+
+  it('clamps before the window and after the gate', () => {
+    expect(gateProgress(new Date('2026-11-01T12:00:00-07:00'))).toBe(0)
+    expect(gateProgress(new Date('2027-05-01T12:00:00-06:00'))).toBe(1)
+  })
+
+  it('measures Dec 5 as five of the window days', () => {
+    expect(gateProgress(DEC_5)).toBeCloseTo(5 / 121, 6)
+  })
+})
+
 describe('isGateMet', () => {
   it('is false at 0 paying clients', () => {
     expect(isGateMet(0)).toBe(false)
@@ -132,6 +149,24 @@ describe('GateStrip', () => {
     expect(screen.getByTestId('gate-days').textContent).toBe('116')
     expect(screen.getByText('Days left')).toBeTruthy()
     expect(screen.getByText('Paying clients')).toBeTruthy()
+  })
+
+  it('fills the ring to the fraction of the window and names both facts', async () => {
+    canRead.mockReturnValue({ data: true, isLoading: false })
+    makeBuilder({ count: 2, error: null })
+
+    render(wrap(createElement(GateStrip, { today: DEC_5 })))
+
+    expect(
+      screen.getByRole('img', {
+        name: '116 days left, 4 percent of the way to March 31, 2027',
+      }),
+    ).toBeTruthy()
+    const arc = screen.getByTestId('gate-ring-arc')
+    const circumference = 2 * Math.PI * 24
+    const dash = Number.parseFloat(arc.getAttribute('stroke-dasharray') ?? '')
+    expect(dash / circumference).toBeCloseTo(5 / 121, 4)
+    await waitFor(() => expect(screen.getByTestId('gate-days').textContent).toBe('116'))
   })
 
   it('adds Done on the paying label once the first payment lands', async () => {

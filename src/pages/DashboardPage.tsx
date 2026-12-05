@@ -13,9 +13,17 @@ import CallList from '@/components/dashboard/CallList'
 import DueOrOverdue from '@/components/dashboard/DueOrOverdue'
 import ReviewInboxWidget from '@/components/dashboard/ReviewInboxWidget'
 import CallsPace from '@/components/dashboard/CallsPace'
-import StopRules from '@/components/dashboard/StopRules'
 import OpenDeals from '@/components/dashboard/OpenDeals'
 import { LeadDetail } from '@/components/leads/LeadDetail'
+
+// The page date in full. Denver, because that is the day the business runs on.
+const denverLongDate = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Denver',
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+  year: 'numeric',
+})
 
 // One card body from the registry, lazy-loaded. A key with no entry still
 // renders, the same as the old board.
@@ -87,16 +95,6 @@ function SalesColumn({
       </section>
 
       <section
-        data-widget="stop_rules"
-        className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm"
-      >
-        <h2 className="text-[1.2rem] font-semibold text-text-primary">Stops</h2>
-        <div data-card-body className="min-w-0 overflow-hidden">
-          <StopRules />
-        </div>
-      </section>
-
-      <section
         data-widget="open_deals"
         className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm"
       >
@@ -119,25 +117,29 @@ function SalesColumn({
   )
 }
 
-// Today is the call list, the due list and the review inbox. Nothing else.
+// Today is two columns from md up: the call list and the due list side by
+// side, then the review inbox full width under both. The Lead sheet is mounted
+// once, outside the grid.
 function TodayColumn({ today }: { today: Date }) {
   const [openLeadId, setOpenLeadId] = useState<string | null>(null)
   const { data: openLead } = useBusiness(openLeadId)
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm">
-        <CallList today={today} onOpenLead={setOpenLeadId} />
-      </section>
+      <div className="grid gap-6 md:grid-cols-2">
+        <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm">
+          <CallList today={today} onOpenLead={setOpenLeadId} />
+        </section>
 
-      <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm">
-        <DueOrOverdue today={today} />
-      </section>
+        <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm">
+          <DueOrOverdue />
+        </section>
 
-      <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm">
-        <h2 className="text-[1.2rem] font-semibold text-text-primary">Review inbox</h2>
-        <ReviewInboxWidget />
-      </section>
+        <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm md:col-span-2">
+          <h2 className="text-[1.2rem] font-semibold text-text-primary">Review inbox</h2>
+          <ReviewInboxWidget />
+        </section>
+      </div>
 
       <LeadDetail
         business={openLead ?? null}
@@ -168,6 +170,9 @@ export default function DashboardPage() {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6">
       <header>
         <h1 className="text-2xl font-semibold text-text-primary">Dashboard</h1>
+        <p data-testid="dashboard-date" className="text-sm text-text-secondary">
+          {denverLongDate.format(today)}
+        </p>
       </header>
 
       <DashboardTabs active={active} onChange={selectTab} />

@@ -22,8 +22,6 @@ import type { WidgetKey } from './widgets'
 import DashboardTabs from '@/components/dashboard/DashboardTabs'
 import DueOrOverdue from '@/components/dashboard/DueOrOverdue'
 
-const TODAY = new Date('2026-12-05T12:00:00-07:00')
-
 afterEach(() => {
   cleanup()
 })
@@ -132,9 +130,9 @@ describe('DueOrOverdue', () => {
   it('prints None due for an empty due list', () => {
     useTodayTasksMock.mockReturnValue({ data: [], isLoading: false, error: null })
 
-    render(createElement(DueOrOverdue, { today: TODAY }))
+    render(createElement(DueOrOverdue))
 
-    expect(screen.getByText('Due or overdue')).toBeTruthy()
+    expect(screen.getByText('Tasks')).toBeTruthy()
     expect(screen.getByText('None due')).toBeTruthy()
   })
 
@@ -162,7 +160,7 @@ describe('DueOrOverdue', () => {
       error: null,
     })
 
-    render(createElement(DueOrOverdue, { today: TODAY }))
+    render(createElement(DueOrOverdue))
 
     const items = screen.getAllByRole('listitem')
     expect(items).toHaveLength(2)

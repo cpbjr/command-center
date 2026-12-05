@@ -5,28 +5,9 @@ import { TaskDetail } from '@/components/tasks/TaskDetail'
 import { formatDateOnly } from '@/lib/format'
 import { sortTodayTaskRows } from '@/lib/today-widgets'
 
-interface DueOrOverdueProps {
-  today?: Date
-}
-
-const denverFormat = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/Denver',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-})
-
-// The date this list is for, as a date-only string the formatter reads without
-// a zone shift.
-function denverDateOnly(today: Date): string {
-  const parts = denverFormat.formatToParts(today)
-  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? ''
-  return `${value('year')}-${value('month')}-${value('day')}`
-}
-
 // Due or overdue: one line per open task, earliest due date first. The date is
 // shown as the date, never as a day count and never as the word Overdue.
-export default function DueOrOverdue({ today = new Date() }: DueOrOverdueProps) {
+export default function DueOrOverdue() {
   const { data, isLoading, error } = useTodayTasks()
   const [viewingTaskId, setViewingTaskId] = useState<number | null>(null)
   const { data: viewingTask } = useTask(viewingTaskId)
@@ -34,14 +15,8 @@ export default function DueOrOverdue({ today = new Date() }: DueOrOverdueProps) 
 
   return (
     <section aria-labelledby="due-or-overdue">
-      <p className="font-serif text-[2rem] font-bold leading-none tabular-nums text-text-primary">
-        {formatDateOnly(denverDateOnly(today))}
-      </p>
-      <h2
-        id="due-or-overdue"
-        className="mt-1 text-[1.2rem] font-semibold text-text-primary"
-      >
-        Due or overdue
+      <h2 id="due-or-overdue" className="text-[1.2rem] font-semibold text-text-primary">
+        Tasks
       </h2>
 
       {isLoading && <p className="mt-3 text-sm text-text-tertiary">Loading...</p>}
