@@ -13,10 +13,12 @@ import { ProjectForm } from './ProjectForm'
 import { ProjectDetail } from './ProjectDetail'
 import { useProjects } from '@/hooks/use-projects'
 import type { Project, ProjectStatus, ProjectCategory } from '@/hooks/use-projects'
+import { isDueOrOverdue } from '@/lib/due'
 
 export function ProjectList() {
-  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [statusFilter, setStatusFilter] = useState<string>('active')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
+  const [dueFilter, setDueFilter] = useState<'due' | 'all'>('due')
   const [formOpen, setFormOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [detailId, setDetailId] = useState<number | null>(null)
@@ -83,6 +85,9 @@ export function ProjectList() {
 
   const activeCount = (projects ?? []).filter((p) => p.status === 'active').length
   const totalCount = (projects ?? []).length
+  const visibleProjects = (projects ?? []).filter(
+    (project) => dueFilter === 'all' || isDueOrOverdue(project.due_date),
+  )
 
   return (
     <div className="p-6">
@@ -125,12 +130,22 @@ export function ProjectList() {
             <SelectItem value="Marketing">Marketing</SelectItem>
           </SelectContent>
         </Select>
+
+        <select
+          aria-label="Due date filter"
+          value={dueFilter}
+          onChange={(event) => setDueFilter(event.target.value as 'due' | 'all')}
+          className="min-h-[44px] w-[150px] rounded-[var(--radius-md)] border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:min-h-0 md:h-9"
+        >
+          <option value="due">Due &amp; overdue</option>
+          <option value="all">All due dates</option>
+        </select>
       </div>
 
-      {(!projects || projects.length === 0) ? (
+      {visibleProjects.length === 0 ? (
         <div className="mt-12 text-center">
           <p className="text-text-secondary">
-            {statusFilter !== 'all' || categoryFilter !== 'all'
+            {statusFilter !== 'all' || categoryFilter !== 'all' || dueFilter !== 'all'
               ? 'No projects match your filters.'
               : 'No projects yet. Create your first project.'}
           </p>
@@ -141,7 +156,7 @@ export function ProjectList() {
         </div>
       ) : (
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.map((project) => (
+          {visibleProjects.map((project) => (
             <ProjectCard key={project.id} project={project} onClick={handleCardClick} />
           ))}
         </div>

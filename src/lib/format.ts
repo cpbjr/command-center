@@ -17,6 +17,64 @@ export function formatDate(date: string | Date): string {
   }).format(new Date(date))
 }
 
+// A timestamp with its time of day, shown in the local zone.
+export function formatDateTime(value: string | Date): string {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(value))
+}
+
+const dateOnlyFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+})
+
+/**
+ * Format a date-only column (YYYY-MM-DD) without a time-zone shift. The value
+ * carries no time of day, so the parts are read directly and formatted as UTC.
+ * Blank or unparseable input renders as blank.
+ */
+export function formatDateOnly(value: string | null | undefined): string {
+  if (!value) return ''
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (!match) return ''
+  return dateOnlyFormat.format(
+    new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))),
+  )
+}
+
+function dateParts(value: string | null | undefined): [number, number, number] | null {
+  if (!value) return null
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (!match) return null
+  return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
+function numericDay(year: number, month: number, day: number): number {
+  return year * 10000 + month * 100 + day
+}
+
+/**
+ * True only when a date-only value is earlier than today's local calendar date.
+ * Never parses the value as an instant, so a Mountain evening stays the same day.
+ */
+export function isDateOnlyOverdue(
+  value: string | null | undefined,
+  today = new Date(),
+): boolean {
+  const parts = dateParts(value)
+  if (!parts) return false
+  const valueDay = numericDay(parts[0], parts[1], parts[2])
+  const todayDay = numericDay(today.getFullYear(), today.getMonth() + 1, today.getDate())
+  return valueDay < todayDay
+}
+
 export function formatScore(score: number): string {
   return `${score}/5`
 }

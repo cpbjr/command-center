@@ -16,7 +16,7 @@ import { useTaskEvents } from '@/hooks/use-task-events'
 import { useTasks, type Task, type TaskPriority, type TaskStatus } from '@/hooks/use-tasks'
 import { lastActivity, otherOpenTasks, taskCompany, type CompanyRef } from '@/lib/task-company'
 import { STAGE_LABELS } from '@/lib/lifecycle'
-import { formatDate, formatPhone } from '@/lib/format'
+import { formatDate, formatDateOnly, formatPhone } from '@/lib/format'
 import {
   PhoneIcon,
   GlobeIcon,
@@ -256,7 +256,7 @@ export function TaskDetail({
                     <div className="meta-rail mt-1.5">
                       <span>{STATUS_LABELS[task.status] ?? task.status}</span>
                       <span>{PRIORITY_LABELS[task.priority] ?? task.priority}</span>
-                      {task.due_date && <span>Due {formatDate(task.due_date)}</span>}
+                      {task.due_date && <span>Due {formatDateOnly(task.due_date)}</span>}
                     </div>
                   </SheetDescription>
                 </div>
@@ -297,7 +297,7 @@ export function TaskDetail({
                   <Row label="Priority">{PRIORITY_LABELS[task.priority] ?? task.priority}</Row>
                   <Row label="Due">
                     {task.due_date
-                      ? formatDate(task.due_date)
+                      ? formatDateOnly(task.due_date)
                       : <span className="text-muted-foreground">None</span>}
                   </Row>
                   {task.description && (

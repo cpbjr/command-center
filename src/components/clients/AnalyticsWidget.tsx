@@ -11,6 +11,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -425,6 +426,9 @@ function ReportDialog({
       <DialogContent className="sm:max-w-2xl max-h-[80vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>Generate Report — {clientName}</DialogTitle>
+          <DialogDescription>
+            Copy the weekly snapshot or the monthly report for this client.
+          </DialogDescription>
         </DialogHeader>
         <Tabs defaultValue="weekly" className="flex flex-col flex-1 min-h-0">
           <TabsList className="shrink-0">

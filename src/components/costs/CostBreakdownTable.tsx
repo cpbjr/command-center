@@ -6,7 +6,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { formatCurrency, formatDate } from '@/lib/format'
+import { formatCurrency, formatDateOnly } from '@/lib/format'
 import type { DailyCost } from '@/hooks/use-costs'
 
 interface CostBreakdownTableProps {
@@ -31,7 +31,7 @@ export default function CostBreakdownTable({ costs }: CostBreakdownTableProps) {
       <TableBody>
         {rows.map((row) => (
           <TableRow key={row.id}>
-            <TableCell className="text-text-secondary">{formatDate(row.date)}</TableCell>
+            <TableCell className="text-text-secondary">{formatDateOnly(row.date)}</TableCell>
             <TableCell className="text-right font-mono text-sm">
               {row.openai_cost != null ? formatCurrency(Number(row.openai_cost)) : '—'}
             </TableCell>

@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { TaskForm } from '@/components/tasks/TaskForm'
+import { TaskDetail } from '@/components/tasks/TaskDetail'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
-import { formatDate } from '@/lib/format'
+import { formatDate, formatDateOnly, isDateOnlyOverdue } from '@/lib/format'
 import {
   useProject,
   useProjectTasks,
@@ -20,6 +21,7 @@ import type {
   AgentStatus,
   ProjectUpdateType,
 } from '@/hooks/use-projects'
+import type { Task } from '@/hooks/use-tasks'
 import {
   ArrowLeftIcon,
   CalendarIcon,
@@ -98,20 +100,26 @@ const UPDATE_TYPE_ICONS: Record<ProjectUpdateType, typeof MessageSquareIcon> = {
 }
 
 function isOverdue(dueDate: string | null, status: ProjectStatus): boolean {
-  if (!dueDate || status === 'completed') return false
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  return new Date(dueDate) < today
+  if (status === 'completed') return false
+  return isDateOnlyOverdue(dueDate)
 }
 
 export function ProjectDetail({ projectId, onBack, onEditProject }: ProjectDetailProps) {
   const { data: project, isLoading } = useProject(projectId)
   const { data: tasks } = useProjectTasks(projectId)
   const { data: updates } = useProjectUpdates(projectId)
+  // The project task query selects the same columns as the task list, but its
+  // row type stays the loose database shape. The sheet and form take the
+  // narrowed domain Task.
+  const projectTasks = (tasks ?? []) as Task[]
   const createUpdate = useCreateProjectUpdate()
   const deleteProject = useDeleteProject()
   const [noteText, setNoteText] = useState('')
   const [taskFormOpen, setTaskFormOpen] = useState(false)
+  const [editingTask, setEditingTask] = useState<Task | null>(null)
+  // Which task the read-only sheet is showing. Stored by id and resolved
+  // against the live query so a status change shows without reopening.
+  const [viewingTaskId, setViewingTaskId] = useState<number | null>(null)
 
   if (isLoading || !project) {
     return (
@@ -133,7 +141,7 @@ export function ProjectDetail({ projectId, onBack, onEditProject }: ProjectDetai
   const spentDollars = project.budget_spent_cents / 100
   const budgetPct = budgetDollars > 0 ? Math.round((spentDollars / budgetDollars) * 100) : 0
 
-  const taskCounts = (tasks ?? []).reduce(
+  const taskCounts = projectTasks.reduce(
     (acc, t) => {
       acc.total++
       if (t.status === 'done') acc.done++
@@ -142,6 +150,34 @@ export function ProjectDetail({ projectId, onBack, onEditProject }: ProjectDetai
     { total: 0, done: 0 }
   )
   const taskPct = taskCounts.total > 0 ? Math.round((taskCounts.done / taskCounts.total) * 100) : 0
+
+  const viewingTask = viewingTaskId === null
+    ? null
+    : projectTasks.find((task) => task.id === viewingTaskId) ?? null
+
+  function handleOpenTask(task: Task) {
+    setViewingTaskId(task.id)
+  }
+
+  function handleEditTask(task: Task) {
+    setViewingTaskId(null)
+    setEditingTask(task)
+    setTaskFormOpen(true)
+  }
+
+  function handleAddTask() {
+    setEditingTask(null)
+    setTaskFormOpen(true)
+  }
+
+  function handleTaskFormClose(open: boolean) {
+    setTaskFormOpen(open)
+    if (!open) setEditingTask(null)
+  }
+
+  function handleTaskDetailClose(open: boolean) {
+    if (!open) setViewingTaskId(null)
+  }
 
   async function addNote() {
     if (!noteText.trim()) return
@@ -209,7 +245,7 @@ export function ProjectDetail({ projectId, onBack, onEditProject }: ProjectDetai
             <p className="text-xs text-text-tertiary">Due Date</p>
             <p className={`mt-1 flex items-center justify-center gap-1 text-sm ${overdue ? 'font-medium text-red-600' : ''}`}>
               <CalendarIcon className="size-3" />
-              {project.due_date ? formatDate(project.due_date) : 'Not set'}
+              {project.due_date ? formatDateOnly(project.due_date) : 'Not set'}
             </p>
           </CardContent>
         </Card>
@@ -294,7 +330,7 @@ export function ProjectDetail({ projectId, onBack, onEditProject }: ProjectDetai
         {project.start_date && (
           <>
             <span className="text-text-tertiary">|</span>
-            <span>Started {formatDate(project.start_date)}</span>
+            <span>Started {formatDateOnly(project.start_date)}</span>
           </>
         )}
         {(project.tags ?? []).length > 0 && (
@@ -344,23 +380,25 @@ export function ProjectDetail({ projectId, onBack, onEditProject }: ProjectDetai
         {/* Tasks Tab */}
         <TabsContent value="tasks" className="mt-4">
           <div className="mb-3 flex justify-end">
-            <Button size="sm" onClick={() => setTaskFormOpen(true)}>
+            <Button size="sm" onClick={handleAddTask}>
               <PlusIcon className="mr-1 size-3" /> Add Task
             </Button>
           </div>
-          {(tasks ?? []).length === 0 ? (
+          {projectTasks.length === 0 ? (
             <p className="py-8 text-center text-sm text-text-tertiary">
               No tasks linked to this project yet.
             </p>
           ) : (
             <div className="space-y-1">
-              {(tasks ?? []).map((task) => {
+              {projectTasks.map((task) => {
                 const Icon = TASK_STATUS_ICONS[task.status as keyof typeof TASK_STATUS_ICONS] ?? CircleIcon
                 const iconClass = TASK_STATUS_CLASSES[task.status as keyof typeof TASK_STATUS_CLASSES] ?? 'text-slate-400'
                 return (
-                  <div
+                  <button
                     key={task.id}
-                    className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-accent"
+                    type="button"
+                    onClick={() => handleOpenTask(task)}
+                    className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-accent"
                   >
                     <Icon className={`size-4 shrink-0 ${iconClass}`} />
                     <div className="min-w-0 flex-1">
@@ -368,13 +406,13 @@ export function ProjectDetail({ projectId, onBack, onEditProject }: ProjectDetai
                         {task.title}
                       </p>
                       {task.due_date && (
-                        <p className="text-xs text-text-tertiary">{formatDate(task.due_date)}</p>
+                        <p className="text-xs text-text-tertiary">{formatDateOnly(task.due_date)}</p>
                       )}
                     </div>
                     <Badge variant="outline" className="text-[10px]">
                       {task.priority}
                     </Badge>
-                  </div>
+                  </button>
                 )
               })}
             </div>
@@ -443,9 +481,17 @@ export function ProjectDetail({ projectId, onBack, onEditProject }: ProjectDetai
         </TabsContent>
       </Tabs>
 
+      <TaskDetail
+        task={viewingTask}
+        open={viewingTaskId !== null}
+        onOpenChange={handleTaskDetailClose}
+        onEdit={handleEditTask}
+      />
+
       <TaskForm
         open={taskFormOpen}
-        onOpenChange={setTaskFormOpen}
+        onOpenChange={handleTaskFormClose}
+        task={editingTask}
         defaultProjectId={projectId}
         defaultContractId={project.contract_id ?? undefined}
       />

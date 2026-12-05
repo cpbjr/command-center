@@ -11,6 +11,7 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { TaskColumn } from './TaskColumn'
 import type { Task, TaskStatus, TaskCategory, TaskAssignee } from '@/hooks/use-tasks'
+import { isDueOrOverdue } from '@/lib/due'
 import { cn } from '@/lib/utils'
 
 interface TaskBoardProps {
@@ -38,11 +39,18 @@ const ASSIGNEE_FILTERS: { value: TaskAssignee | 'all'; label: string }[] = [
 export function TaskBoard({ tasks, onAdd, onEdit }: TaskBoardProps) {
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
   const [assigneeFilter, setAssigneeFilter] = useState<TaskAssignee | 'all'>('all')
+  const [dueFilter, setDueFilter] = useState<'due' | 'all'>('due')
 
-  const filtered = tasks.filter((t) =>
-    (categoryFilter === 'all' || t.category === categoryFilter) &&
-    (assigneeFilter === 'all' || t.assigned_to === assigneeFilter)
+  const filtered = tasks.filter(
+    (t) =>
+      (categoryFilter === 'all' || t.category === categoryFilter) &&
+      (assigneeFilter === 'all' || t.assigned_to === assigneeFilter) &&
+      (dueFilter === 'all' || (t.status !== 'done' && isDueOrOverdue(t.due_date))),
   )
+
+  const columns = dueFilter === 'due'
+    ? COLUMNS.filter(({ status }) => status !== 'done')
+    : COLUMNS
 
   function tasksForStatus(status: TaskStatus) {
     return filtered.filter((t) => t.status === status)
@@ -82,6 +90,16 @@ export function TaskBoard({ tasks, onAdd, onEdit }: TaskBoardProps) {
               </button>
             ))}
           </div>
+
+          <select
+            aria-label="Due date filter"
+            value={dueFilter}
+            onChange={(event) => setDueFilter(event.target.value as 'due' | 'all')}
+            className="min-h-[44px] w-[150px] rounded-[var(--radius-md)] border border-input bg-transparent px-3 py-2 text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:min-h-0 md:h-8"
+          >
+            <option value="due">Due &amp; overdue</option>
+            <option value="all">All due dates</option>
+          </select>
         </div>
 
         <Button size="sm" onClick={onAdd} className="hidden sm:flex gap-1.5">
@@ -90,9 +108,14 @@ export function TaskBoard({ tasks, onAdd, onEdit }: TaskBoardProps) {
         </Button>
       </div>
 
-      {/* Desktop: 5-column board */}
-      <div className="hidden sm:grid grid-cols-5 gap-4 pb-4">
-        {COLUMNS.map(({ status, label }) => (
+      {/* Desktop: 5-column board, or 4 while Done is filtered out */}
+      <div
+        className={cn(
+          'hidden sm:grid gap-4 pb-4',
+          columns.length === 5 ? 'grid-cols-5' : 'grid-cols-4',
+        )}
+      >
+        {columns.map(({ status, label }) => (
           <TaskColumn
             key={status}
             status={status}
@@ -107,7 +130,7 @@ export function TaskBoard({ tasks, onAdd, onEdit }: TaskBoardProps) {
       <div className="sm:hidden flex-1 min-w-0 overflow-hidden w-full">
         <Tabs defaultValue="todo" className="w-full">
           <TabsList className="w-full flex overflow-x-auto scrollbar-hide h-auto justify-start p-1 touch-pan-x">
-            {COLUMNS.map(({ status, label }) => (
+            {columns.map(({ status, label }) => (
               <TabsTrigger key={status} value={status} className="text-xs px-2.5 min-h-[44px] md:min-h-0 md:py-1.5 whitespace-nowrap shrink-0">
                 {label}
                 <span className="ml-1 opacity-60 text-[10px]">
@@ -116,7 +139,7 @@ export function TaskBoard({ tasks, onAdd, onEdit }: TaskBoardProps) {
               </TabsTrigger>
             ))}
           </TabsList>
-          {COLUMNS.map(({ status, label }) => (
+          {columns.map(({ status, label }) => (
             <TabsContent key={status} value={status} className="mt-3">
               <TaskColumn
                 status={status}
