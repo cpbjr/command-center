@@ -117,7 +117,7 @@ describe('CallList', () => {
 
     renderList()
 
-    expect(screen.getByText('Who to call')).toBeTruthy()
+    expect(screen.getByText('Calls to Make')).toBeTruthy()
     expect(screen.getByText('No calls today')).toBeTruthy()
   })
 

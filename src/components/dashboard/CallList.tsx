@@ -7,8 +7,8 @@ interface CallListProps {
   onOpenLead: (id: string) => void
 }
 
-// Who to call: three at most, in the order the rule gives. The name opens the
-// lead sheet, the phone is a tel link, and the reason is one truncated line.
+// Calls to make: three at most, in the order the rule gives. The name opens
+// the lead sheet, the phone is a tel link, and the reason is one truncated line.
 export default function CallList({ today = new Date(), onOpenLead }: CallListProps) {
   const { data, isLoading, error } = useCallList(today)
   const leads = data ?? []
@@ -16,7 +16,7 @@ export default function CallList({ today = new Date(), onOpenLead }: CallListPro
   return (
     <section aria-labelledby="who-to-call">
       <h2 id="who-to-call" className="text-[1.2rem] font-semibold text-text-primary">
-        Who to call
+        Calls to Make
       </h2>
 
       {isLoading && <p className="mt-3 text-sm text-text-tertiary">Loading...</p>}
