@@ -227,7 +227,8 @@ export function useBusinessAudit(businessId: string | null) {
     enabled: !!businessId,
     // Gate the 15s refetch on the newest row: only an in-flight stub polls,
     // a scored row (0 included) and no row do not. React Query drops the timer
-    // with the observer, so closing the drawer ends the polling.
+    // when the observer goes inactive, so this hook stops polling as soon as
+    // the call site passes null (the lead drawer does that while closed).
     refetchInterval: (query) =>
       isPendingAudit(query.state.data) ? AUDIT_REFETCH_INTERVAL_MS : false,
   })

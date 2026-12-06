@@ -153,3 +153,22 @@ describe('LeadDetail audit section three states', () => {
     expect(within(card).queryByText('No audit yet')).toBeNull()
   })
 })
+
+// LeadsPage keeps LeadDetail mounted after the sheet closes, so the poll must
+// be scoped to the open drawer: null id while closed, real id while open.
+describe('LeadDetail audit polling scope', () => {
+  it('passes null to useBusinessAudit while the drawer is closed', () => {
+    hooks.useBusinessAudit.mockClear()
+    render(<LeadDetail business={business} open={false} onOpenChange={() => {}} />)
+
+    expect(hooks.useBusinessAudit).toHaveBeenCalledWith(null)
+    expect(hooks.useBusinessAudit).not.toHaveBeenCalledWith(business.id)
+  })
+
+  it('passes the business id to useBusinessAudit while the drawer is open', () => {
+    hooks.useBusinessAudit.mockClear()
+    render(<LeadDetail business={business} open onOpenChange={() => {}} />)
+
+    expect(hooks.useBusinessAudit).toHaveBeenCalledWith(business.id)
+  })
+})
