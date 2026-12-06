@@ -1,0 +1,32 @@
+-- Migration: Make the two exposed wpa views security_invoker
+-- Date: 2026-12-06
+-- Advisor: security_definer_view (2 errors) on project cfwaefobqjouyglocuyh
+--   - wpa.wpa_businesses_with_score
+--   - wpa.winnow_performance
+--
+-- Why: both views are owned by postgres and run as SECURITY DEFINER (the
+-- pre-Postgres-15 default), so the owner's privileges apply, not the caller's:
+-- RLS on the tables underneath does not protect whoever selects the view.
+-- Postgres 15+ supports ALTER VIEW ... SET (security_invoker = true), which
+-- puts the caller back under row level security without recreating the view,
+-- so the column list, name, order, and existing grants cannot drift. That is
+-- why this migration uses ALTER VIEW instead of DROP + CREATE.
+--
+-- Callers today (checked 2026-12-06):
+--   wpa_businesses_with_score - dashboard app (src/hooks/use-discovery.ts,
+--     src/hooks/use-businesses.ts) as a signed-in user (authenticated).
+--   winnow_performance - no live caller; the old /winnow review command was
+--     retired in July 2026.
+-- Behavior after this migration:
+--   authenticated: unchanged - wpa_businesses, wpa_audits and
+--     wpa_winnow_decisions all carry authenticated_full_access (using true),
+--     so a signed-in dashboard user still reads every row through the view.
+--   service_role (MCP): unchanged - service_role bypasses RLS.
+--   anon: unchanged denial - anon holds no SELECT on either view (verified
+--     by live probe, 401 permission denied), and RLS on the underlying tables
+--     would deny it anyway once security_invoker applies to the caller.
+--
+-- Undo: supabase/undo/undo-20261206094500-views-security-invoker.sql
+
+ALTER VIEW wpa.wpa_businesses_with_score SET (security_invoker = true);
+ALTER VIEW wpa.winnow_performance SET (security_invoker = true);
