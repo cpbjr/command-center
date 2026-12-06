@@ -22,6 +22,7 @@ import { ChevronLeftIcon, ChevronRightIcon, StarIcon, GlobeIcon, PhoneIcon, Chev
 import { cn } from '@/lib/utils'
 import { LEAD_DROPDOWN_STAGES, STAGE_LABELS, type LifecycleStage } from '@/lib/lifecycle'
 import { formatPhone } from '@/lib/format'
+import { formatGbpType, gbpFacts } from '@/lib/gbp'
 
 function extractCity(address: string): string {
   if (!address) return '—'
@@ -66,7 +67,17 @@ export function LeadTable({
     }
   }
 
-  function getCategory(biz: Business): string {
+  // Display only. A discovery search term is never a category, so a row with
+  // no stored GBP category reads a dash even when search_query is filled in.
+  function getCategoryLabel(biz: Business): string {
+    const [category] = gbpFacts(biz).categories
+    return category ? formatGbpType(category) : '—'
+  }
+
+  // Sorting only, and deliberately the old rule: raw stored category, else
+  // search_query, else the dash. That keeps a category-sorted table in the
+  // same row order as before, now that the cell prints something else.
+  function getCategorySortKey(biz: Business): string {
     return Array.isArray(biz.gbp_categories) && biz.gbp_categories.length > 0
       ? biz.gbp_categories[0]
       : biz.search_query || '—'
@@ -78,7 +89,7 @@ export function LeadTable({
       switch (sortField) {
         case 'name': cmp = (a.name ?? '').localeCompare(b.name ?? ''); break
         case 'city': cmp = extractCity(a.address).localeCompare(extractCity(b.address)); break
-        case 'category': cmp = getCategory(a).localeCompare(getCategory(b)); break
+        case 'category': cmp = getCategorySortKey(a).localeCompare(getCategorySortKey(b)); break
         case 'status': cmp = (a.lifecycle_stage ?? '').localeCompare(b.lifecycle_stage ?? ''); break
         case 'score': cmp = (a.latest_score ?? 0) - (b.latest_score ?? 0); break
       }
@@ -144,7 +155,7 @@ export function LeadTable({
                 </TableRow>
               )}
               {sorted.map((biz) => {
-                const category = getCategory(biz)
+                const category = getCategoryLabel(biz)
 
                 return (
                   <TableRow
