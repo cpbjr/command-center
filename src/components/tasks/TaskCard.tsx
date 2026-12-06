@@ -203,7 +203,7 @@ export function TaskCard({ task, onEdit }: TaskCardProps) {
         <button
           type="button"
           onClick={handleCompanyClick}
-          className="shrink-0 max-w-[6.5rem] truncate text-[11px] self-center text-text-secondary active:text-pine-mid"
+          className="shrink-0 max-w-[6.5rem] min-w-0 truncate text-[11px] self-center text-text-secondary active:text-pine-mid"
           title={`Open ${company.name}`}
         >
           {company.name}

@@ -245,7 +245,14 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
               </div>
             </SheetHeader>
 
-        <ScrollArea className="flex-1 min-h-0">
+        {/* Radix wraps the scrolling children in a div with inline
+            `min-width:100%; display:table`. A table sizes to max-content, so one
+            wide row (long URL, shrink-0 chips) stretches the whole body past the
+            panel and it gets clipped with no scrollbar. Force that wrapper back to
+            a constrained block HERE ONLY: other screens rely on the shared
+            ScrollArea's content-sized table for wide tables. `!` is required
+            because display:table is an inline style. */}
+        <ScrollArea className="flex-1 min-h-0 [&_[data-radix-scroll-area-viewport]>div]:block! [&_[data-radix-scroll-area-viewport]>div]:min-w-0!">
           <div className="p-5 space-y-6">
               {/* Summary first: the only body text, wraps, never clamped. */}
               <section className="space-y-2" aria-label="Summary">
@@ -352,7 +359,7 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                               href={business.website_url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="hover:underline text-primary truncate"
+                              className="min-w-0 wrap-anywhere hover:underline text-primary"
                             >
                               {business.website_url.replace(/^https?:\/\//, '')}
                             </a>
@@ -365,7 +372,7 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                               href={business.google_maps_uri}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="hover:underline text-primary"
+                              className="min-w-0 hover:underline text-primary"
                             >
                               Open in Google Maps
                             </a>
