@@ -102,7 +102,9 @@ function BooleanFlag({ value, label }: { value: boolean | null; label: string })
 }
 
 export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
-  const { data: audit } = useBusinessAudit(business?.id ?? null)
+  // LeadsPage keeps this component mounted after the sheet closes, so scope the
+  // audit poll to the open drawer: null id while closed stops the 15s interval.
+  const { data: audit } = useBusinessAudit(open ? (business?.id ?? null) : null)
   const auditPhase = auditState(audit ?? null)
   const { data: estimatedValue } = useBusinessValue(business?.id ?? null)
   const moveToStage = useMoveToStage()
