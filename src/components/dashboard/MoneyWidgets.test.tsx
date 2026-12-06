@@ -368,6 +368,25 @@ describe('OverdueInvoicesWidget', () => {
     expect(screen.getByText('50 days')).toBeTruthy()
   })
 
+  it('prints a date-only due date as its own calendar day', () => {
+    hooks.useOverdueInvoices.mockReturnValue(
+      ready([
+        {
+          invoice_number: 'INV-000003',
+          client_name: 'A Dog Zen Salon',
+          total: 300,
+          due_date: '2026-12-06',
+          days_overdue: 3,
+        },
+      ]),
+    )
+    render(<OverdueInvoicesWidget />)
+
+    expect(screen.getByText('Dec 6, 2026')).toBeTruthy()
+    expect(screen.queryByText('Dec 5, 2026')).toBeNull()
+    expect(screen.queryByText('Dec 7, 2026')).toBeNull()
+  })
+
   it('rounds a half-dollar invoice total up', () => {
     hooks.useOverdueInvoices.mockReturnValue(ready([{ ...rows[0], total: 300.5 }]))
     render(<OverdueInvoicesWidget />)

@@ -8,6 +8,7 @@
 
 import { denverDate } from './crm-widgets'
 import { numericValue, NO_DATA } from './pipeline-widgets'
+import { formatDateOnly } from '@/lib/format'
 
 // wpa.v_pnl
 export interface PnlRow {
@@ -168,13 +169,6 @@ export function hasMrr(row: MrrRow | null | undefined): row is MrrRow {
   return row !== null && row !== undefined
 }
 
-const dateFormat = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'UTC',
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-})
-
 // A runway in months, one decimal place. A null is the honest No data yet: the
 // view returns null when cash is not above 0 or burn is 0, never a division.
 export function formatMonths(value: number | string | null | undefined): string {
@@ -200,14 +194,11 @@ export function formatDays(value: number | string | null | undefined): string {
 }
 
 // A calendar date the view returns, formatted without a time zone shift. The
-// value is a date with no time of day, so UTC is deliberate.
+// one date-only formatter lives in format.ts; this wrapper keeps the widget
+// family's "No data yet" empty state for blank and unparseable input.
 export function formatDate(value: string | null | undefined): string {
   if (!value) return NO_DATA
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
-  if (!match) return value
-  return dateFormat.format(
-    new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))),
-  )
+  return formatDateOnly(value) || NO_DATA
 }
 
 // Largest revenue first, then client name, so a row's position does not depend
