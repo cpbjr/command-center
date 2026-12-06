@@ -26,7 +26,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { StatusBadge } from './StatusBadge'
 import { ScoreBadge } from './ScoreBadge'
 import { ConvertToClientDialog } from './ConvertToClientDialog'
-import { type Business, useBusinessAudit, useBusinessValue, useMoveToStage, useMarkDropped, useEndEngagement, useUpdateBusinessNotes, useUpdateBusinessFolderPath, useDeleteBusiness } from '@/hooks/use-businesses'
+import { LeadEditDialog } from './LeadEditDialog'
+import { type Business, useBusinessAudit, useBusinessValue, useMoveToStage, useMarkDropped, useEndEngagement, useUpdateBusinessNotes, useUpdateBusinessFolderPath } from '@/hooks/use-businesses'
 import { AuditTriggerButton } from './AuditTriggerButton'
 import { EstimatedValueField } from './EstimatedValueField'
 import { LeadSourceField } from './LeadSourceField'
@@ -47,7 +48,7 @@ import {
   CheckCircle2Icon,
   XCircleIcon,
   MinusCircleIcon,
-  Trash2Icon,
+  PencilIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -107,9 +108,8 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
   const endEngagement = useEndEngagement()
   const updateNotes = useUpdateBusinessNotes()
   const updateFolderPath = useUpdateBusinessFolderPath()
-  const deleteBusiness = useDeleteBusiness()
   const [convertDialogOpen, setConvertDialogOpen] = useState(false)
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [droppedReasonOpen, setDroppedReasonOpen] = useState(false)
   const [droppedReason, setDroppedReason] = useState<string | null>(null)
   const [endEngagementOpen, setEndEngagementOpen] = useState(false)
@@ -226,11 +226,11 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="min-h-[44px] min-w-[44px] text-muted-foreground hover:text-destructive"
-                    onClick={() => setDeleteConfirmOpen(true)}
-                    title="Delete lead"
+                    className="min-h-[44px] min-w-[44px] text-muted-foreground"
+                    onClick={() => setEditDialogOpen(true)}
+                    title="Edit company"
                   >
-                    <Trash2Icon className="size-4" />
+                    <PencilIcon className="size-4" />
                   </Button>
                   <Button
                     size="icon"
@@ -568,33 +568,11 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
       onOpenChange={setConvertDialogOpen}
       business={business}
     />
-    <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Delete Lead</DialogTitle>
-          <DialogDescription>
-            Delete <strong>{business?.name}</strong>? This cannot be undone.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => setDeleteConfirmOpen(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={deleteBusiness.isPending}
-            onClick={async () => {
-              if (!business) return
-              await deleteBusiness.mutateAsync(business.id)
-              setDeleteConfirmOpen(false)
-              onOpenChange(false)
-            }}
-          >
-            {deleteBusiness.isPending ? 'Deleting…' : 'Delete'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <LeadEditDialog
+      open={editDialogOpen}
+      onOpenChange={setEditDialogOpen}
+      business={business}
+    />
     <Dialog open={droppedReasonOpen} onOpenChange={setDroppedReasonOpen}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>

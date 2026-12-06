@@ -283,6 +283,34 @@ export function useUpdateBusinessNotes() {
   })
 }
 
+export interface UpdateBusinessIdentity {
+  id: string
+  name: string
+  phone: string
+  address: string
+  website_url: string
+}
+
+// The four identity columns live on the base table. Saving writes all four as
+// given (empty string is a real value, not "skip") so a cleared field clears.
+export function useUpdateBusiness() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ id, name, phone, address, website_url }: UpdateBusinessIdentity) => {
+      const { error } = await supabase
+        .from('wpa_businesses')
+        .update({ name, phone, address, website_url })
+        .eq('id', id)
+
+      if (error) throw error
+    },
+    onSuccess: () => {
+      invalidateBusinessCaches(queryClient)
+    },
+  })
+}
+
 export function useUpdateBusinessFolderPath() {
   const queryClient = useQueryClient()
 
@@ -443,23 +471,6 @@ export function useConvertToClient() {
     onSuccess: () => {
       invalidateBusinessCaches(queryClient)
       queryClient.invalidateQueries({ queryKey: queryKeys.contracts.all })
-    },
-  })
-}
-
-export function useDeleteBusiness() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from('wpa_businesses')
-        .delete()
-        .eq('id', id)
-      if (error) throw error
-    },
-    onSuccess: () => {
-      invalidateBusinessCaches(queryClient)
-      queryClient.invalidateQueries({ queryKey: queryKeys.businesses.simpleRoot })
     },
   })
 }
