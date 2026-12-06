@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tansta
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { queryKeys, businessCacheRoots } from '@/lib/query-keys'
+import { isPendingAudit } from '@/lib/audit'
 import type { LifecycleStage } from '@/lib/lifecycle'
 import type { LeadSource } from '@/lib/lead-source'
 
@@ -72,6 +73,9 @@ export interface BusinessAudit {
   category_aligned: boolean | null
   nap_consistent: boolean | null
   mobile_speed_score: number | null
+  // `MANUAL_AUDIT_REQUESTED - <ts>` marks the stub a queued audit writes, so
+  // the card can tell "in progress" from "no audit" and "finished".
+  pitch_summary: string | null
 }
 
 export interface UseBusinessesOptions {
@@ -199,6 +203,10 @@ export function useBusinessCategories() {
   })
 }
 
+// A queued audit runs in the background, so the drawer has to ask again until
+// the scored row replaces the MANUAL_AUDIT_ stub.
+const AUDIT_REFETCH_INTERVAL_MS = 15_000
+
 export function useBusinessAudit(businessId: string | null) {
   return useQuery<BusinessAudit | null>({
     queryKey: queryKeys.businesses.audit(businessId),
@@ -217,6 +225,11 @@ export function useBusinessAudit(businessId: string | null) {
       return data as BusinessAudit | null
     },
     enabled: !!businessId,
+    // Gate the 15s refetch on the newest row: only an in-flight stub polls,
+    // a scored row (0 included) and no row do not. React Query drops the timer
+    // with the observer, so closing the drawer ends the polling.
+    refetchInterval: (query) =>
+      isPendingAudit(query.state.data) ? AUDIT_REFETCH_INTERVAL_MS : false,
   })
 }
 
