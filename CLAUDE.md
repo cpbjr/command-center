@@ -1,88 +1,56 @@
-# Command Center — Claude Code Config
+# Command Center
 
-## Project
+White Pine Agency internal operations dashboard and CRM. React and TypeScript on the front end, Supabase Postgres behind it, plus a Python MCP server that gives the agency's AI agents a scoped interface to the same data.
 
-White Pine Agency internal operations dashboard.
+## Read first
 
-**Read `.agent/README.md` first** for full project context.
+- `CONTEXT.md` defines the domain language: Business, Lead, Client, Contact, Contract, Activity, Task, and the lifecycle stages. Use those words in code, migrations, and commit messages.
+- `README.md` covers the product surface and the MCP server.
 
-Be proactive. If the next step is obvious, do not stop to ask if it should be done. 
+## Database
 
-Add to .agent/Knowledge/ insights about how Christopher works and how the site functions. Your job is to maximize time spent on the projet by understanding it and how it is used. 
+Schema `wpa`. Always use `wpa`. Never `public`, and never the legacy `crm` or `taskboard` schemas.
 
-When planning, always consider what "best practices" are. Those should be your guiding principle. 
+Schema state lives in `supabase/migrations/`. Add a new migration for every change; never edit one that has been applied. Apply with:
 
-When creating plans always save a copy to .agent/Tasks/Implementation/. When work has been completed, document the work done and move the plan to .agent/Tasks/completed/. 
----
-
-## Supabase
-
-| Key | Value |
-|-----|-------|
-| Project ref | `cfwaefobqjouyglocuyh` |
-| URL | `https://cfwaefobqjouyglocuyh.supabase.co` |
-| Schema | `WPA` |
-| MCP project name | `white-pine-projects` |
-
-> **Dedicated WPA project** (cutover 2026-07-14). Locked down: anon revoked,
-> authenticated-only RLS. Dashboard requires login (`VITE_REQUIRE_AUTH=true`);
-> Bob uses the service-role key. Old shared project `klyzdnocgrvassppripi` still
-> holds a `wpa` copy during the ~1-week soak (dropped + old anon key rotated at
-> decommission).
-
-**Querying via MCP-as-code:**
 ```bash
-cd ~/Documents/AI_Automation/Tools/mcp-servers
-npx tsx run.ts supabase:query '{"project":"white-pine-projects","table":"wpa_tasks","limit":10}'
-```
-
-**Schema migrations** live in `supabase/migrations/`. Apply with:
-```bash
-npx supabase@latest link --project-ref cfwaefobqjouyglocuyh
+npx supabase@latest link --project-ref <ref from supabase/config.toml>
 npx supabase@latest db push
 ```
-## ALWAYS USE "WPA" SCHEMA, NEVER "PUBLIC".
 
----
+Row level security is on and anonymous access is revoked. Reads require an authenticated user; only the MCP server holds the service-role key. Do not add anon grants or policies to make a query work.
 
-## Deployment
-
-- **Target:** beefy (5.78.152.85), user `wpauser`
-- **Web root:** `/var/www/dashboard/`
-- **Live URL:** https://dashboard.whitepineagency.com
-- **CI:** GitHub Actions on push to `main` — see `.github/workflows/deploy.yml`
-
-See `.agent/System/deployment.md` for full deployment details.
-
----
-
-## Dev
+Regenerate types after any schema change:
 
 ```bash
-cp .env.example .env   # add Supabase URL + anon key
+npm run db:types
+```
+
+## Dev and tests
+
+```bash
+cp .env.example .env    # Supabase URL and anon key
 npm install
 npm run dev
+
+npm test                                  # app logic and components
+npm run test:db                           # SQL assertions, disposable Postgres
+python -m pytest tests/test_mcp_crm.py    # MCP server, no live Supabase
 ```
 
----
+The MCP tests run against a fake book and a fake token store. Keep them that way. They are the guard on per-label access, so a new tool needs a case there.
 
-## Project Folder Structure
+## MCP changes
 
-```
-command-center/
-├── src/
-│   ├── components/     # UI by domain (tasks/, clients/, projects/, leads/, etc.)
-│   ├── hooks/          # React Query hooks
-│   ├── pages/          # Page-level components
-│   └── lib/            # supabase.ts, utils.ts
-├── supabase/
-│   ├── config.toml
-│   └── migrations/     # All WPA schema migrations
-├── .agent/
-│   ├── README.md
-│   └── System/
-│       └── deployment.md
-└── .github/
-    └── workflows/
-        └── deploy.yml
-```
+`mcp_crm/server.py` holds the tool definitions and the access rules. Adding or changing a tool means updating the scope sets at the top of that file (`NANCY_TOOLS`, `WRITE_TOOLS`) in the same commit, or the label gate will leak.
+
+## Deploy
+
+Push to `main`. `.github/workflows/deploy.yml` builds and rsyncs `dist/`. The MCP server is a separate container and deploys independently. Live at https://dashboard.whitepineagency.com.
+
+## Working conventions
+
+- If the next step is obvious, take it. Do not stop to ask whether it should be done.
+- Plans go to `.agent/Tasks/Implementation/`. When the work lands, record what was done and move the plan to `.agent/Tasks/completed/`.
+- Durable insights go to `.agent/Knowledge/`.
+- Task state lives in the database, not in markdown.
