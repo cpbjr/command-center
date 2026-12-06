@@ -190,7 +190,7 @@ export function TaskCard({ task, onEdit }: TaskCardProps) {
 
       {/* Title */}
       <span className={cn(
-        'flex-1 text-sm truncate min-w-0',
+        'flex-1 text-sm wrap-anywhere min-w-0',
         task.status === 'done' && 'line-through text-text-tertiary',
         task.status === 'blocked' && 'text-bark',
         task.status !== 'done' && task.status !== 'blocked' && (PRIORITY_TITLE_STYLE[task.priority] ?? 'font-normal text-text-primary'),
@@ -203,7 +203,7 @@ export function TaskCard({ task, onEdit }: TaskCardProps) {
         <button
           type="button"
           onClick={handleCompanyClick}
-          className="shrink-0 max-w-[6.5rem] truncate text-[11px] self-center text-text-secondary active:text-pine-mid"
+          className="shrink-0 max-w-[6.5rem] min-w-0 truncate text-[11px] self-center text-text-secondary active:text-pine-mid"
           title={`Open ${company.name}`}
         >
           {company.name}
