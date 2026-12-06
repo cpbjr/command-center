@@ -37,6 +37,7 @@ import { ActivityFeed } from '@/components/shared/ActivityFeed'
 import { DocumentList } from '@/components/clients/DocumentList'
 import { formatDate, formatPhone } from '@/lib/format'
 import { summaryText } from '@/lib/summary'
+import { auditState } from '@/lib/audit'
 import {
   MapPinIcon,
   PhoneIcon,
@@ -102,6 +103,7 @@ function BooleanFlag({ value, label }: { value: boolean | null; label: string })
 
 export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
   const { data: audit } = useBusinessAudit(business?.id ?? null)
+  const auditPhase = auditState(audit ?? null)
   const { data: estimatedValue } = useBusinessValue(business?.id ?? null)
   const moveToStage = useMoveToStage()
   const markDropped = useMarkDropped()
@@ -414,15 +416,19 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                       </section>
                     )}
 
-                    {/* Audit */}
-                    <section className="space-y-2">
+                    {/* Audit: no row, an in-flight request stub, or a finished
+                        audit. Only the finished audit prints a score, so a
+                        pending stub cannot read as N/A and a real 0 can. */}
+                    <section className="space-y-2" data-testid="audit-card">
                       <div className="flex items-center justify-between">
                         <h3 className="section-eyebrow">
                           Audit
                         </h3>
-                        <AuditTriggerButton businessId={business.id} hasAudit={!!audit} />
+                        {auditPhase !== 'pending' && (
+                          <AuditTriggerButton businessId={business.id} hasAudit={!!audit} />
+                        )}
                       </div>
-                      {audit ? (
+                      {auditPhase === 'complete' && audit && (
                         <div className="rounded-md border p-3 space-y-2">
                           <div className="flex items-center justify-between">
                             <span className="text-sm text-muted-foreground">Score</span>
@@ -446,8 +452,12 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                             </p>
                           )}
                         </div>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">No audit data available</p>
+                      )}
+                      {auditPhase === 'pending' && (
+                        <p className="text-sm text-muted-foreground">In progress</p>
+                      )}
+                      {auditPhase === 'none' && (
+                        <p className="text-sm text-muted-foreground">No audit yet</p>
                       )}
                     </section>
 
