@@ -36,6 +36,14 @@
   --ridge: #C17F4E;
   --ridge-light: #D4A373;
 
+  /* ── STATUS — the calls card. White text clears 4.5:1 on the red (8.1) and
+     the green (6.3); white on the yellow only reaches 2.2, so the yellow
+     carries the pine ink at 6.3 instead. ── */
+  --signal-behind: #8E2F2B;
+  --signal-close: #D9A93A;
+  --signal-close-ink: #1A3328;
+  --signal-onpace: #2E6B45;
+
   /* ── TEXT ── */
   --text-primary: #1A1A1A;
   --text-secondary: #4A4A4A;

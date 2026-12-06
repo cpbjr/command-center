@@ -13,13 +13,26 @@ import { cn } from '@/lib/utils'
 const dayButtonClass =
   'inline-flex min-h-11 items-center justify-center rounded-md border px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pine-mid'
 
+// The name reads the same as an Open deals or Calls to Make name, and keeps a
+// 44px row under it so the row height does not change.
+const nameButtonClass =
+  'inline-flex min-h-11 items-center text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pine-mid'
+
 // How many quiet leads the table prints before it asks for a click.
 const QUIET_LEAD_ROW_LIMIT = 10
 
+interface QuietLeadsWidgetProps {
+  // Handed in by the Sales column, which owns the one lead sheet. A card
+  // rendered anywhere else gets no handler and prints the name as plain text,
+  // so it never shows a button that does nothing.
+  onOpenBusiness?: (businessId: string) => void
+}
+
 // Quiet leads: open leads and prospects with no call, email or text in the
 // chosen number of days. The count is a table of text, not a chart. Ten rows
-// print at rest, the rest are one outline button away.
-export default function QuietLeadsWidget() {
+// print at rest, the rest are one outline button away. The name opens the
+// lead sheet when the card was given a handler.
+export default function QuietLeadsWidget({ onOpenBusiness }: QuietLeadsWidgetProps) {
   const [days, setDays] = useState<number>(DEFAULT_QUIET_LEAD_DAYS)
   // The day count the list was expanded for. Changing days makes this stale,
   // so the list falls back to collapsed without an effect. Nothing persists
@@ -92,7 +105,17 @@ export default function QuietLeadsWidget() {
             {visibleRows.map((row) => (
               <tr key={row.business_id} className="border-b border-border-subtle last:border-0">
                 <th scope="row" className="py-1 text-left font-normal text-text-primary">
-                  {row.business_name}
+                  {onOpenBusiness ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenBusiness(row.business_id)}
+                      className={nameButtonClass}
+                    >
+                      {row.business_name}
+                    </button>
+                  ) : (
+                    row.business_name
+                  )}
                 </th>
                 <td className="py-1 text-text-secondary">{stageLabel(row.stage)}</td>
                 <td className="py-1 text-right text-text-secondary">

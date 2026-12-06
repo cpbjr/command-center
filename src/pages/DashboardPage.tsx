@@ -10,6 +10,7 @@ import { toTitleCase } from '@/lib/card-title'
 import DashboardTabs from '@/components/dashboard/DashboardTabs'
 import GateStrip from '@/components/dashboard/GateStrip'
 import CallList from '@/components/dashboard/CallList'
+import GoneQuietCard from '@/components/dashboard/GoneQuietCard'
 import DueOrOverdue from '@/components/dashboard/DueOrOverdue'
 import ReviewInboxWidget from '@/components/dashboard/ReviewInboxWidget'
 import CallsPace from '@/components/dashboard/CallsPace'
@@ -26,15 +27,22 @@ const denverLongDate = new Intl.DateTimeFormat('en-US', {
 })
 
 // One card body from the registry, lazy-loaded. A key with no entry still
-// renders, the same as the old board.
-function WidgetBody({ widgetKey }: { widgetKey: WidgetKey }) {
+// renders, the same as the old board. The lead opener travels with the body so
+// a card that opens a business opens the one sheet the column owns.
+function WidgetBody({
+  widgetKey,
+  onOpenBusiness,
+}: {
+  widgetKey: WidgetKey
+  onOpenBusiness?: (businessId: string) => void
+}) {
   const Body = WIDGET_COMPONENTS[widgetKey]
   if (!Body) {
     return <p className="mt-2 text-xs text-text-tertiary">Data arrives in a later card.</p>
   }
   return (
     <Suspense fallback={<p className="mt-3 text-sm text-text-tertiary">Loading...</p>}>
-      <Body />
+      <Body onOpenBusiness={onOpenBusiness} />
     </Suspense>
   )
 }
@@ -44,9 +52,11 @@ function WidgetBody({ widgetKey }: { widgetKey: WidgetKey }) {
 function WidgetColumn({
   widgets,
   titles,
+  onOpenBusiness,
 }: {
   widgets: WidgetKey[]
   titles: Map<string, string>
+  onOpenBusiness?: (businessId: string) => void
 }) {
   return (
     <div className="flex flex-col gap-6">
@@ -60,7 +70,7 @@ function WidgetColumn({
             {toTitleCase(titles.get(key) ?? key.replace(/_/g, ' '))}
           </h2>
           <div data-card-body className="min-w-0 overflow-hidden">
-            <WidgetBody widgetKey={key} />
+            <WidgetBody widgetKey={key} onOpenBusiness={onOpenBusiness} />
           </div>
         </article>
       ))}
@@ -104,7 +114,11 @@ function SalesColumn({
         </div>
       </section>
 
-      <WidgetColumn widgets={remaining} titles={titles} />
+      <WidgetColumn
+        widgets={remaining}
+        titles={titles}
+        onOpenBusiness={setOpenBusinessId}
+      />
 
       <LeadDetail
         business={openBusiness ?? null}
@@ -117,9 +131,10 @@ function SalesColumn({
   )
 }
 
-// Today is two columns from md up: the call list and the due list side by
-// side, then the review inbox full width under both. The Lead sheet is mounted
-// once, outside the grid.
+// Today is two columns from md up: the call list and the gone quiet card in the
+// left column, the due list on the right, then the review inbox full width under
+// both. On a phone the columns stack in the reading order: calls, gone quiet,
+// tasks, inbox. The Lead sheet is mounted once, outside the grid.
 function TodayColumn({ today }: { today: Date }) {
   const [openLeadId, setOpenLeadId] = useState<string | null>(null)
   const { data: openLead } = useBusiness(openLeadId)
@@ -127,9 +142,15 @@ function TodayColumn({ today }: { today: Date }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm">
-          <CallList today={today} onOpenLead={setOpenLeadId} />
-        </section>
+        <div className="flex min-w-0 flex-col gap-6">
+          <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm">
+            <CallList today={today} onOpenLead={setOpenLeadId} />
+          </section>
+
+          <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm">
+            <GoneQuietCard onOpenLead={setOpenLeadId} />
+          </section>
+        </div>
 
         <section className="min-w-0 rounded-lg border border-border-subtle bg-warmwhite p-4 shadow-sm">
           <DueOrOverdue />
@@ -177,7 +198,7 @@ export default function DashboardPage() {
 
       <DashboardTabs active={active} onChange={selectTab} />
 
-      <GateStrip today={today} />
+      {active !== 'finances' && <GateStrip today={today} />}
 
       {active === 'today' && <TodayColumn today={today} />}
       {active === 'sales' && <SalesColumn today={today} titles={titles} />}

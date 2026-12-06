@@ -45,6 +45,12 @@
   --color-ridge-light: var(--ridge-light);
   --color-bark-light: var(--bark-light);
 
+  /* WPA Status — the calls card. See .agent/SOPs/wpa-brand.css. */
+  --color-signal-behind: var(--signal-behind);
+  --color-signal-close: var(--signal-close);
+  --color-signal-close-ink: var(--signal-close-ink);
+  --color-signal-onpace: var(--signal-onpace);
+
   /* WPA Text */
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);

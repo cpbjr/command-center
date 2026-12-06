@@ -85,6 +85,8 @@ export const queryKeys = {
     stageMovement: (from: string, to: string) =>
       ['dashboard', 'stage-movement', from, to] as const,
     quietLeads: (days: number) => ['dashboard', 'quiet-leads', days] as const,
+    quietLeadsRoot: () => ['dashboard', 'quiet-leads'] as const,
+    callsToday: (day: string) => ['dashboard', 'calls-today', day] as const,
     targets: () => ['dashboard', 'targets'] as const,
     weeklyOutreach: (from: string, to: string) =>
       ['dashboard', 'weekly-outreach', from, to] as const,

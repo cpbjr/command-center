@@ -10,9 +10,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 // table, an exact head count, and whether a read fires at all.
 const db = vi.hoisted(() => ({ schema: vi.fn() }))
 const canRead = vi.hoisted(() => vi.fn())
+const callsToday = vi.hoisted(() => vi.fn())
 
 vi.mock('@/lib/supabase', () => ({ supabase: { schema: db.schema } }))
 vi.mock('@/hooks/use-dashboard', () => ({ useCanReadBooks: canRead }))
+vi.mock('@/hooks/use-calls-today', () => ({ useCallsToday: callsToday }))
 
 import { GATE_DATE, GATE_WINDOW_START, daysLeftToGate, gateProgress, isGateMet } from './gate'
 import { useGate } from '@/hooks/use-gate'
@@ -48,6 +50,8 @@ function makeBuilder(result: { count: number | null; error: Error | null }) {
 beforeEach(() => {
   db.schema.mockReset()
   canRead.mockReset()
+  callsToday.mockReset()
+  callsToday.mockReturnValue({ data: 0, isLoading: false, error: null })
 })
 
 afterEach(() => {
@@ -148,7 +152,7 @@ describe('GateStrip', () => {
     )
     expect(screen.getByTestId('gate-days').textContent).toBe('116')
     expect(screen.getByText('Days left')).toBeTruthy()
-    expect(screen.getByText('Paying clients')).toBeTruthy()
+    expect(screen.getByText('Clients closed')).toBeTruthy()
   })
 
   it('fills the ring to the fraction of the window and names both facts', async () => {
