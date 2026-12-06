@@ -58,7 +58,6 @@ export const SALES_WIDGETS: WidgetKey[] = [
   'pipeline_value',
   'lead_sources',
   'quiet_leads',
-  'bob_activity',
 ]
 
 // Hourly rate, revenue by client and overdue invoices stay off the dashboard,

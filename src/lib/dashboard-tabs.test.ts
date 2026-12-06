@@ -14,6 +14,7 @@ import {
   FINANCES_WIDGETS,
   SALES_WIDGETS,
   TABS,
+  TODAY_WIDGETS,
   parseTab,
   tabForWidget,
 } from './dashboard-tabs'
@@ -81,7 +82,7 @@ describe('tabForWidget', () => {
 })
 
 describe('column order', () => {
-  it('keeps the sales column in the recipe order', () => {
+  it('keeps the sales column in the recipe order, with no Bob overnight card', () => {
     expect(SALES_WIDGETS).toEqual([
       'weekly_outreach',
       'appointments',
@@ -91,8 +92,13 @@ describe('column order', () => {
       'pipeline_value',
       'lead_sources',
       'quiet_leads',
-      'bob_activity',
     ])
+  })
+
+  it('keeps Bob activity off every tab column', () => {
+    for (const column of [TODAY_WIDGETS, SALES_WIDGETS, FINANCES_WIDGETS]) {
+      expect(column).not.toContain('bob_activity')
+    }
   })
 
   it('keeps the finances column to four cards and leaves the rest off', () => {

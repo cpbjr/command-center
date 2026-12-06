@@ -112,7 +112,7 @@ function denverOffsetMs(instantMs: number): number {
 
 // The instant at which Denver's wall clock reads this naive local time. Two
 // passes settle the offset across a daylight-saving boundary.
-function denverNaiveToInstant(naiveMs: number): number {
+export function denverNaiveToInstant(naiveMs: number): number {
   let guess = naiveMs - denverOffsetMs(naiveMs)
   guess = naiveMs - denverOffsetMs(guess)
   return guess

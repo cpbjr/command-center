@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 // The page reads every card from a hook, so each hook is a spy: these tests
 // are about the shell (header, headings, grid, missing Stops), not the data.
@@ -11,13 +12,23 @@ const hooks = vi.hoisted(() => ({
   useCallList: vi.fn(),
   useTodayTasks: vi.fn(),
   useGate: vi.fn(),
+  useCallsToday: vi.fn(),
+  useQuietLeads: vi.fn(),
+  useMoveToStage: vi.fn(),
+  useAddActivity: vi.fn(),
 }))
 
 vi.mock('@/hooks/use-dashboard', () => ({ useWidgetCatalog: hooks.useWidgetCatalog }))
-vi.mock('@/hooks/use-businesses', () => ({ useBusiness: hooks.useBusiness }))
+vi.mock('@/hooks/use-businesses', () => ({
+  useBusiness: hooks.useBusiness,
+  useMoveToStage: hooks.useMoveToStage,
+}))
 vi.mock('@/hooks/use-call-list', () => ({ useCallList: hooks.useCallList }))
 vi.mock('@/hooks/use-today-widgets', () => ({ useTodayTasks: hooks.useTodayTasks }))
 vi.mock('@/hooks/use-gate', () => ({ useGate: hooks.useGate }))
+vi.mock('@/hooks/use-calls-today', () => ({ useCallsToday: hooks.useCallsToday }))
+vi.mock('@/hooks/use-crm-widgets', () => ({ useQuietLeads: hooks.useQuietLeads }))
+vi.mock('@/hooks/use-activity', () => ({ useAddActivity: hooks.useAddActivity }))
 vi.mock('@/hooks/use-tasks', () => ({
   useTask: () => ({ data: null, isLoading: false, error: null }),
 }))
@@ -38,10 +49,13 @@ function ready<T>(data: T) {
 }
 
 function renderPage(path = '/') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <DashboardPage />
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        <DashboardPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 
@@ -53,6 +67,10 @@ beforeEach(() => {
   hooks.useCallList.mockReturnValue(ready([]))
   hooks.useTodayTasks.mockReturnValue(ready([]))
   hooks.useGate.mockReturnValue({ payingClients: 0, isLoading: false, error: null })
+  hooks.useCallsToday.mockReturnValue({ data: 0, isLoading: false, error: null })
+  hooks.useQuietLeads.mockReturnValue({ data: [], isLoading: false, error: null })
+  hooks.useMoveToStage.mockReturnValue({ mutateAsync: vi.fn(), isPending: false })
+  hooks.useAddActivity.mockReturnValue({ mutateAsync: vi.fn(), isPending: false })
 })
 
 afterEach(() => {
@@ -103,5 +121,78 @@ describe('DashboardPage Sales tab', () => {
 
     expect(document.querySelector('[data-widget="stop_rules"]')).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Stops' })).toBeNull()
+  })
+})
+
+describe('DashboardPage top cards', () => {
+  it('shows the three top cards on Today and Sales and nothing extra on Finances', () => {
+    for (const tab of ['today', 'sales']) {
+      renderPage(`/?tab=${tab}`)
+
+      expect(screen.getByTestId('gate-days')).toBeTruthy()
+      expect(screen.getByTestId('gate-clients')).toBeTruthy()
+      expect(screen.getByText('Calls made today')).toBeTruthy()
+
+      cleanup()
+    }
+
+    renderPage('/?tab=finances')
+
+    expect(screen.queryByTestId('gate-days')).toBeNull()
+    expect(screen.queryByTestId('gate-clients')).toBeNull()
+    expect(screen.queryByText('Calls made today')).toBeNull()
+  })
+
+  it('keeps the phone order days, clients, calls', () => {
+    renderPage()
+
+    const order = Array.from(document.querySelectorAll('[data-card]')).map((card) =>
+      card.getAttribute('data-card'),
+    )
+
+    expect(order).toEqual(['days-left', 'clients-closed', 'calls-today'])
+  })
+})
+
+describe('DashboardPage Gone quiet', () => {
+  it('prints Gone quiet once on Today and not on Sales', () => {
+    renderPage()
+    expect(screen.getAllByRole('heading', { name: 'Gone quiet' })).toHaveLength(1)
+    cleanup()
+
+    renderPage('/?tab=sales')
+    expect(screen.queryByRole('heading', { name: 'Gone quiet' })).toBeNull()
+  })
+
+  it('sits under Calls to Make in the left column', () => {
+    renderPage()
+
+    const calls = screen.getByRole('heading', { name: 'Calls to Make' }).closest('section')
+    const gone = screen.getByRole('heading', { name: 'Gone quiet' }).closest('section')
+
+    expect(calls).toBeTruthy()
+    expect(gone).toBeTruthy()
+
+    // Each card sits in its own bordered wrapper; both wrappers share the one
+    // left column, and the call list comes first inside it.
+    const leftColumn = calls!.parentElement?.parentElement
+    expect(leftColumn).toBe(gone!.parentElement?.parentElement)
+    expect(
+      within(leftColumn as HTMLElement)
+        .getAllByRole('heading')
+        .map((heading) => heading.textContent),
+    ).toEqual(['Calls to Make', 'Gone quiet'])
+  })
+
+  it('keeps the phone order Calls to Make, Gone quiet, Tasks, Review inbox', () => {
+    renderPage()
+
+    const names = screen.getAllByRole('heading').map((heading) => heading.textContent?.trim())
+    const order = ['Calls to Make', 'Gone quiet', 'Tasks', 'Review inbox'].map((name) =>
+      names.indexOf(name),
+    )
+
+    expect(order.every((index) => index >= 0)).toBe(true)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
   })
 })

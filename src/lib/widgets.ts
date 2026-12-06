@@ -91,13 +91,20 @@ export const DEFAULT_LAYOUT: DefaultLayoutEntry[] = [
   { key: 'bob_activity', state: 'hidden', position: 5 },
 ]
 
+// The props a card body accepts. Every widget may receive the shared lead
+// opener, and one that does not use it simply ignores it. A body rendered with
+// no opener (outside the Sales column) gets undefined and stays plain text.
+export interface WidgetBodyProps {
+  onOpenBusiness?: (businessId: string) => void
+}
+
 // A widget key to its card body. A key with no entry still renders: the card
 // says its data arrives in a later card. D2 wired the three CRM widgets; D3a
 // adds the two outreach widgets; D3b adds the three pipeline widgets; D4a adds
 // profit and loss, expenses and MRR; D4b adds cash and runway, revenue by
 // client, hourly rate and overdue invoices; D5 adds today's tasks, the review
 // inbox and Bob activity.
-export const WIDGET_COMPONENTS: Partial<Record<WidgetKey, ComponentType>> = {
+export const WIDGET_COMPONENTS: Partial<Record<WidgetKey, ComponentType<WidgetBodyProps>>> = {
   today_tasks: lazy(() => import('@/components/dashboard/TodayTasksWidget')),
   review_inbox: lazy(() => import('@/components/dashboard/ReviewInboxWidget')),
   bob_activity: lazy(() => import('@/components/dashboard/BobActivityWidget')),

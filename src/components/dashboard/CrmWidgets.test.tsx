@@ -168,6 +168,34 @@ describe('QuietLeadsWidget', () => {
     render(<QuietLeadsWidget />)
     expect(screen.getByText('No data yet')).toBeTruthy()
   })
+
+  it('opens the lead sheet from a business name when it has a handler', () => {
+    hooks.useQuietLeads.mockReturnValue(ready(rows))
+    const onOpenBusiness = vi.fn()
+    render(<QuietLeadsWidget onOpenBusiness={onOpenBusiness} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quiet Forty' }))
+
+    expect(onOpenBusiness).toHaveBeenCalledWith('q1')
+  })
+
+  it('keeps the name plain text with no handler, never a dead button', () => {
+    hooks.useQuietLeads.mockReturnValue(ready(rows))
+    render(<QuietLeadsWidget />)
+
+    expect(screen.queryByRole('button', { name: 'Quiet Forty' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Never Touched' })).toBeNull()
+    expect(screen.getByRole('rowheader', { name: 'Quiet Forty' })).toBeTruthy()
+  })
+
+  it('keeps the name cell a row header when the name is a button', () => {
+    hooks.useQuietLeads.mockReturnValue(ready(rows))
+    render(<QuietLeadsWidget onOpenBusiness={vi.fn()} />)
+
+    const header = screen.getByRole('rowheader', { name: 'Quiet Forty' })
+    expect(header.tagName).toBe('TH')
+    expect(header.getAttribute('scope')).toBe('row')
+  })
 })
 
 describe('QuietLeadsWidget row limit', () => {
