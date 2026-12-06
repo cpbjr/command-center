@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { formatDate, formatDateOnly, isDateOnlyOverdue } from '@/lib/format'
+import { projectCode } from '@/lib/project-code'
 import {
   useProject,
   useProjectTasks,
@@ -196,15 +197,29 @@ export function ProjectDetail({ projectId, onBack, onEditProject }: ProjectDetai
     onBack()
   }
 
+  const code = projectCode(project.id)
+
   return (
     <div className="p-6">
       {/* Header */}
       <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <Button variant="ghost" size="sm" onClick={onBack} className="mb-2 gap-1 -ml-2">
             <ArrowLeftIcon className="size-4" /> Projects
           </Button>
-          <h2 className="text-2xl font-semibold text-text-primary">{project.name}</h2>
+          <h2 className="flex min-w-0 items-baseline gap-2 text-2xl font-semibold text-text-primary">
+            {code && (
+              <>
+                <span className="shrink-0 font-mono text-base font-normal tabular-nums text-text-tertiary">
+                  {code}
+                </span>
+                <span aria-hidden="true" className="shrink-0 text-text-tertiary">
+                  ·
+                </span>
+              </>
+            )}
+            <span className="truncate">{project.name}</span>
+          </h2>
           {project.wpa_contracts?.wpa_businesses?.name && (
             <p className="text-sm text-text-tertiary">{project.wpa_contracts.wpa_businesses!.name}</p>
           )}

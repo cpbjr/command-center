@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { daysBetweenDateOnly, formatDateOnly, isDateOnlyOverdue } from '@/lib/format'
+import { projectCode } from '@/lib/project-code'
 import type { Project, ProjectStatus, ProjectPriority, AgentStatus } from '@/hooks/use-projects'
 import {
   CalendarIcon,
@@ -61,6 +62,7 @@ export function ProjectCard({ project, onClick }: ProjectCardProps) {
   const spentDollars = project.budget_spent_cents ? project.budget_spent_cents / 100 : 0
   const budgetPct = budgetDollars > 0 ? Math.round((spentDollars / budgetDollars) * 100) : 0
   const showAgent = project.agent_status !== 'idle'
+  const code = projectCode(project.id)
 
   return (
     <Card
@@ -70,7 +72,19 @@ export function ProjectCard({ project, onClick }: ProjectCardProps) {
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <CardTitle className="text-base text-text-primary">{project.name}</CardTitle>
+            <CardTitle className="flex min-w-0 items-baseline gap-1.5 text-base text-text-primary">
+              {code && (
+                <>
+                  <span className="shrink-0 font-mono text-xs font-normal tabular-nums text-text-tertiary">
+                    {code}
+                  </span>
+                  <span aria-hidden="true" className="shrink-0 text-text-tertiary">
+                    ·
+                  </span>
+                </>
+              )}
+              <span className="truncate">{project.name}</span>
+            </CardTitle>
             {project.wpa_contracts?.wpa_businesses?.name && (
               <p className="text-xs text-text-tertiary">{project.wpa_contracts.wpa_businesses!.name}</p>
             )}
