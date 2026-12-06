@@ -201,6 +201,26 @@ describe('formatDate', () => {
   it('says No data yet when the date is missing', () => {
     expect(formatDate(null)).toBe('No data yet')
   })
+
+  it('prints a date-only value as the same calendar day', () => {
+    expect(formatDate('2026-12-06')).toBe('Dec 6, 2026')
+  })
+
+  it('prints a midnight-UTC stamp as the same calendar day', () => {
+    expect(formatDate('2026-12-06T00:00:00Z')).toBe('Dec 6, 2026')
+  })
+
+  it('keeps the calendar day for a late-evening stamp', () => {
+    // 23:00 UTC on Dec 6 is 16:00 in Denver, still Dec 6. A local-zone format
+    // of the instant would be fine here; a UTC format of the instant is what
+    // shifts a date-only value, so this pins the day the view meant.
+    expect(formatDate('2026-12-06T23:00:00Z')).toBe('Dec 6, 2026')
+  })
+
+  it('says No data yet for blank and unparseable input', () => {
+    expect(formatDate('')).toBe('No data yet')
+    expect(formatDate('not a date')).toBe('No data yet')
+  })
 })
 
 describe('sortRevenueByClientRows', () => {
