@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/select'
 import { useActivity, useAddActivity, type Activity, type ActivityType } from '@/hooks/use-activity'
 import { formatDate } from '@/lib/format'
+import { localIsoDate } from '@/lib/dates'
 
 interface ActivityFeedProps {
   businessId: string
@@ -26,7 +27,7 @@ const typeBadgeConfig: Record<ActivityType, { label: string; className: string }
 }
 
 function todayISO(): string {
-  return new Date().toISOString().slice(0, 10)
+  return localIsoDate()
 }
 
 export function ActivityFeed({ businessId }: ActivityFeedProps) {
