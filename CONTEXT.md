@@ -24,13 +24,13 @@ A person at a Business. Always belongs to a Business via `business_id`. Never be
 A row in `wpa_contracts` recording a signed client engagement. One row per engagement. Supports re-engagement history. Created by the `convert_to_client()` RPC.
 
 **Activity**
-A row in `wpa_activity` recording any event on a Business account (stage changes, notes, calls, emails). Attached to `business_id`. Has an `actor` column (`'human'` or `'bob'`) identifying who logged it. Written by the `append_activity()` RPC or direct insert.
+A row in `wpa_activity` recording any event on a Business account (stage changes, notes, calls, emails). Attached to `business_id`. The `actor` column records who logged it: `'human'` from the UI, the client's label from the MCP server (`'buddy'` for Grok Bot, `'nancy'` for Nancy), and `'bob'` on older rows and on the RPC default. Written by the `append_activity()` RPC or direct insert.
 
 **Task**
-A row in `wpa_tasks`. `assigned_to` is `'human'` or `'bob'` — Bob polls for his open tasks and works them. Task history (comments, agent runs) is append-only in `wpa_task_events`; `notes` is never overwritten by the agent.
+A row in `wpa_tasks`. `assigned_to` is `'human'` or `'bob'` (a DB check constraint); an agent polls for its open tasks and works them. Task history (comments, agent runs) is append-only in `wpa_task_events`; `notes` is never overwritten by the agent.
 
-**Bob**
-The autonomous agent (Hermes-based, running on the VPS). Reads and writes this database over Supabase REST and the RPCs below. Formerly "OC Bob" (OpenClaw, retired) and "Bud" — one agent, one name now.
+**Agent clients**
+The MCP server in `mcp_crm/` is the supported interface for the agency's AI agents, and each one gets its own token and label. **Grok Bot** (`grok`, actor `buddy`) has the full read surface, contact updates, widget control, and the money widgets. **Nancy** (`nancy`) is the voice agent for inbound calls and is restricted to lookup, lead capture, activity logging, follow-up tasks, and compact payloads. Neither can delete a business, move a stage, or convert a client; those stay in the UI where a human signs off. Older rows and migration comments still say `bob` for the agent that predated this split.
 
 ## Lifecycle Stages
 
@@ -44,7 +44,7 @@ identified → new_prospect → lead → client
                                                        ↑ (re-engagement → client)
 ```
 
-- **`identified`** — Bob discovered it; unreviewed.
+- **`identified`** — discovered by an agent or entered by hand; unreviewed.
 - **`new_prospect`** — reviewed and accepted into the pipeline; actively pursuing.
 - **`lead`** — hot; engaged, pre-signature.
 - **`client`** — active client (reached only via the `convert_to_client` flow, which writes the contract).
@@ -55,11 +55,11 @@ Manually selectable in the Leads UI: `identified`, `new_prospect`, `lead`, `drop
 
 ## Task Statuses
 
-`todo → in_progress → review → done` (plus `blocked`). Bob finishes work into **review**; the owner reviews and closes to done.
+`todo → in_progress → review → done` (plus `blocked`). An agent finishes work into **review**; the owner reviews and closes to done.
 
 ## Key RPCs
 
-All take an optional trailing `p_actor TEXT DEFAULT 'bob'` — the UI passes `'human'`, agents can omit it.
+All take an optional trailing `p_actor TEXT DEFAULT 'bob'`. The UI passes `'human'`, the MCP server passes its client label, and omitting it writes the legacy default.
 
 **`convert_to_client(p_business_id, p_service_tier, p_monthly_revenue, p_actor)`**
 Atomically: sets `lifecycle_stage = 'client'`, inserts a `wpa_contracts` row, logs a stage-change activity entry.
@@ -71,4 +71,4 @@ Moves a business to a lifecycle stage and logs a stage-change activity entry.
 Ends an active client engagement: sets `lifecycle_stage = 'relationship_ended'`, stamps `close_reason` + `closed_at` on the business's current `wpa_contracts` row, and logs a stage-change activity entry. The client-side mirror of `convert_to_client`.
 
 **`append_activity(p_business_id, p_type, p_summary, p_occurred_at, p_actor)`**
-Unified activity writer. Used by both the Command Center UI and Bob.
+Unified activity writer. Used by both the Command Center UI and the MCP server.

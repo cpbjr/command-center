@@ -4,7 +4,7 @@
 
 The White Pine Agency Command Center is an internal operations dashboard built for a one-person local SEO and web dev agency. It is the single source of truth for tasks, clients, projects, leads, and business data.
 
-It is **not** a general-purpose CRM or project management tool. It is purpose-built for managing a small agency's operations — with direct integration to a Supabase database that also powers an autonomous AI agent (OC Bob) running nightly research and task execution.
+It is **not** a general-purpose CRM or project management tool. It is purpose-built for managing a small agency's operations — with direct integration to a Supabase database that also powers the agency's AI agents, which reach it through a scoped MCP server rather than a database credential.
 
 This repo is public because there wasn't much like it on GitHub. If you're running a small agency or side business with AI agents in the mix, this may be useful as a reference.
 
@@ -14,7 +14,7 @@ This repo is public because there wasn't much like it on GitHub. If you're runni
 
 | Layer | Choice |
 |-------|--------|
-| Framework | React 18 + TypeScript |
+| Framework | React 19 + TypeScript |
 | Build | Vite |
 | Styling | Tailwind CSS |
 | Components | shadcn/ui |
@@ -39,7 +39,7 @@ This repo is public because there wasn't much like it on GitHub. If you're runni
 
 ## Database
 
-Supabase project: `cfwaefobqjouyglocuyh`. The old ref `klyzdnocgrvassppripi` is retired.
+The project ref and exposed schemas live in `supabase/config.toml`. Schema `wpa` is authoritative.
 
 Key tables (all in the `wpa` schema):
 - `wpa_tasks` — all tasks (status, priority, category, `assigned_to`, tags, notes)
@@ -59,7 +59,7 @@ The `assigned_to` column on `wpa_tasks` powers the agent work queue: tasks assig
 
 ## Autonomous Agent Integration
 
-Bob (a Hermes-based agent running on the VPS; successor to OC Bob/OpenClaw) reads and executes tasks from this database:
+The working agents (Grok Bot and Nancy) reach this data through `mcp_crm/`, not through raw REST. The task queue described below is the older direct path and still uses the literal value `bob`; see `CONTEXT.md` for the current agent surface.
 
 ```
 GET /rest/v1/wpa_tasks?assigned_to=eq.bob&status=in.(todo,in_progress,blocked)&order=priority.asc
