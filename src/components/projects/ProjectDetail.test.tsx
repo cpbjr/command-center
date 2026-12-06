@@ -99,6 +99,29 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+describe('ProjectDetail header', () => {
+  it('shows the project code next to the name', () => {
+    render(<ProjectDetail projectId={7} onBack={vi.fn()} onEditProject={vi.fn()} />)
+
+    const heading = screen.getByRole('heading', { level: 2, name: /P7/ })
+    expect(within(heading).getByText('P7')).toBeTruthy()
+    expect(within(heading).getByText('Project with a task')).toBeTruthy()
+  })
+
+  it('shows P13 for project 13', () => {
+    projectHooks.useProject.mockReturnValue({
+      data: { ...project, id: 13, name: 'Improve Command Center' },
+      isLoading: false,
+    })
+
+    render(<ProjectDetail projectId={13} onBack={vi.fn()} onEditProject={vi.fn()} />)
+
+    const heading = screen.getByRole('heading', { level: 2, name: /P13/ })
+    expect(within(heading).getByText('P13')).toBeTruthy()
+    expect(within(heading).getByText('Improve Command Center')).toBeTruthy()
+  })
+})
+
 describe('ProjectDetail task row', () => {
   it('opens the read sheet when a task row is clicked', () => {
     render(<ProjectDetail projectId={7} onBack={vi.fn()} onEditProject={vi.fn()} />)
