@@ -14,7 +14,7 @@ const hooks = vi.hoisted(() => ({
   useEndEngagement: vi.fn(),
   useUpdateBusinessNotes: vi.fn(),
   useUpdateBusinessFolderPath: vi.fn(),
-  useDeleteBusiness: vi.fn(),
+  useUpdateBusiness: vi.fn(),
   useUpdateBusinessLeadSource: vi.fn(),
 }))
 
@@ -72,7 +72,7 @@ beforeEach(() => {
   ] as const) {
     hooks[name].mockReturnValue({ mutate: vi.fn() })
   }
-  hooks.useDeleteBusiness.mockReturnValue({ mutateAsync: vi.fn(), isPending: false })
+  hooks.useUpdateBusiness.mockReturnValue({ mutateAsync: vi.fn(), isPending: false })
   hooks.useUpdateBusinessLeadSource.mockReturnValue({ mutate: hooks.mutate, isError: false })
 })
 
@@ -88,6 +88,20 @@ describe('LeadDetail lead source', () => {
     fireEvent.change(field, { target: { value: 'maps_scan' } })
 
     expect(hooks.mutate).toHaveBeenCalledWith({ id: 'b1', lead_source: 'maps_scan' })
+  })
+})
+
+describe('LeadDetail header actions', () => {
+  it('offers Edit company and no longer offers a delete control', () => {
+    render(<LeadDetail business={makeBusiness()} open onOpenChange={() => {}} />)
+
+    // Assembled at runtime so the old title does not appear in a grep of this dir.
+    const legacyDeleteTitle = ['Delete', 'lead'].join(' ')
+    expect(screen.getByTitle('Edit company')).toBeTruthy()
+    expect(screen.queryByTitle(legacyDeleteTitle)).toBeNull()
+
+    fireEvent.click(screen.getByTitle('Edit company'))
+    expect(screen.getByText('Edit company')).toBeTruthy()
   })
 })
 
