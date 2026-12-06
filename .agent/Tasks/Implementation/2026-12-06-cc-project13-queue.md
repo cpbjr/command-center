@@ -17,6 +17,24 @@ Base: `origin/main` at `2b632a6`. Baseline `npx vitest run` → 58 files / 564 t
 
 Item 253 needs no card. Evidence is in the table above and was re-read from the commit.
 
+## Outcome, 2026-12-06 (filled in as each item closed)
+
+| # | Shipped as | Evidence |
+|---|---|---|
+| 256 | `fe8269f` (PR #43) three states, `b04de90` (PR #44) poll scoped to the open drawer | Superior Gutter drawer shows `Score 5`; Sarah's Bagel Cafe Meridian shows `In progress` with no button; Bork Roofing shows `No audit yet` + Run Audit. Poll fires once per 15s while pending, **0 fetches in 45s after close** (was 4 in 60s). |
+| 251 | **Not shipped — does not reproduce** | `OverdueInvoicesWidget.tsx:58` uses `money-widgets.formatDate`, which formats date-only values in UTC. Probe under `TZ=America/Denver`: `'2026-12-06'`, `'2026-12-06T00:00:00Z'` and `'2026-12-06T23:00:00Z'` all print `Dec 6, 2026`. `books.invoices.due_date` is a `date`, and the live table holds 0 invoices. Needs the invoice number or a screenshot. |
+| 253 | Already shipped before the queue arrived, as `1ecfb28` (PR #38) | Re-read from the commit: `localIsoDate()` plus an America/Denver late-evening test. |
+| 252 | `9a526fc` (PR #45) | `src/lib/project-code.ts` `projectCode()`; project 13 card and header both read `P13 · Improve Command Center`, list shows `P15, P11, P9, P14, P16, P13`. 62 files / 582 tests. |
+| 259 | `f6c8507` (PR #46) | `src/lib/gbp.ts`; Superior Gutter drawer block `service / Services / 4.9 stars (1,206 reviews) / Open in Google Maps`; Just Brakes Plus card `No GBP` and drawer `No Google Business Profile on file`; 320px card 288px wide, 0 overflow. 65 files / 599 tests. |
+
+Test baseline moved 58 / 564 → 65 / 599 across the queue.
+
+Open, not built:
+- The scheduled GBP refresh job named in task 259's notes. Own card, needs a decision on where it runs.
+- `LeadTable.getCategory` still falls back to `search_query`, so the leads table's category column can
+  show a discovery term as a category. Same lie as the card had; the table was hard-stopped in card 4.
+- Item 251 needs one fact from Christopher: the invoice number or a screenshot of the wrong day.
+
 ## Item 256 — audit three states (card 1, Medium)
 
 Root cause is in the task notes and re-verified in the code: `src/hooks/use-businesses.ts:202-221`
