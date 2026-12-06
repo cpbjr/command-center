@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useCreateTask, useUpdateTask, useDeleteTask } from '@/hooks/use-tasks'
+import { localIsoDate } from '@/lib/dates'
 import type { Task, TaskAssignee, TaskCategory, TaskPriority, TaskStatus } from '@/hooks/use-tasks'
 import { useTaskEvents, useAddTaskEvent } from '@/hooks/use-task-events'
 import { useBusinessesSimple } from '@/hooks/use-businesses'
@@ -70,7 +71,7 @@ interface FormState {
 }
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10)
+  return localIsoDate()
 }
 
 const DEFAULT_STATE: FormState = {
