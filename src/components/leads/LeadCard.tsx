@@ -2,7 +2,7 @@ import { StatusBadge } from './StatusBadge'
 import { ScoreBadge } from './ScoreBadge'
 import { type Business } from '@/hooks/use-businesses'
 import { StarIcon } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { formatGbpType, gbpFacts, hasGbp } from '@/lib/gbp'
 
 interface LeadCardProps {
   business: Business
@@ -10,10 +10,12 @@ interface LeadCardProps {
 }
 
 export function LeadCard({ business, onClick }: LeadCardProps) {
-  const category =
-    Array.isArray(business.gbp_categories) && business.gbp_categories.length > 0
-      ? business.gbp_categories[0]
-      : business.search_query || null
+  const facts = gbpFacts(business)
+  // The card has no room for a profile block: one type label, primary name
+  // first as stored, otherwise the first stored Google category read as words.
+  const typeLabel =
+    facts.primaryType ??
+    (facts.categories[0] ? formatGbpType(facts.categories[0]) : null)
 
   return (
     <button
@@ -23,26 +25,28 @@ export function LeadCard({ business, onClick }: LeadCardProps) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <p className="font-semibold leading-tight truncate">{business.name}</p>
-          {category && (
-            <p className="mt-0.5 text-xs text-muted-foreground truncate">{category}</p>
-          )}
         </div>
         <ScoreBadge score={business.latest_score} className="shrink-0" />
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <StatusBadge stage={business.lifecycle_stage} className="shrink-0 scale-90 origin-top-left" />
-        {business.rating != null && (
-          <span className={cn(
-            'inline-flex items-center gap-1 text-xs text-muted-foreground',
-            'flex-1 text-sm truncate min-w-0'
-          )}>
+        {typeLabel && (
+          <span className="min-w-0 max-w-full truncate text-xs text-muted-foreground">
+            {typeLabel}
+          </span>
+        )}
+        {facts.rating != null && (
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
             <StarIcon className="size-3 fill-amber-400 text-amber-400" />
-            {business.rating.toFixed(1)}
-            {business.user_rating_count != null && (
-              <span>({business.user_rating_count.toLocaleString()})</span>
+            {facts.rating.toFixed(1)}
+            {facts.reviewCount != null && (
+              <span>({facts.reviewCount.toLocaleString()})</span>
             )}
           </span>
+        )}
+        {!hasGbp(facts) && (
+          <span className="text-xs text-muted-foreground/70">No GBP</span>
         )}
       </div>
     </button>

@@ -38,6 +38,7 @@ import { DocumentList } from '@/components/clients/DocumentList'
 import { formatDate, formatPhone } from '@/lib/format'
 import { summaryText } from '@/lib/summary'
 import { auditState } from '@/lib/audit'
+import { formatGbpType, gbpFacts, hasGbp } from '@/lib/gbp'
 import {
   MapPinIcon,
   PhoneIcon,
@@ -59,13 +60,6 @@ interface LeadDetailProps {
   business: Business | null
   open: boolean
   onOpenChange: (open: boolean) => void
-}
-
-// "veterinary_care" → "Veterinary Care"
-function formatCategory(raw: string): string {
-  return raw
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 // "210-1 E 37th St, Garden City, ID 83714, USA" → "Garden City"
@@ -125,6 +119,12 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const historyId = business ? `lead-history-${business.id}` : 'lead-history'
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const facts = gbpFacts(business ?? {})
+  // The primary type is often a display name already, so it prints as stored.
+  // Only a category fallback gets the slug reading.
+  const typeLabel =
+    facts.primaryType ??
+    (facts.categories[0] ? formatGbpType(facts.categories[0]) : null)
 
   useEffect(() => {
     setLocalStage(business?.lifecycle_stage ?? null)
@@ -213,8 +213,8 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                   </SheetTitle>
                   <SheetDescription asChild>
                     <div className="meta-rail mt-1.5">
-                      {Array.isArray(business.gbp_categories) && business.gbp_categories.length > 0 && (
-                        <span>{formatCategory(business.gbp_categories[0])}</span>
+                      {typeLabel && (
+                        <span>{typeLabel}</span>
                       )}
                       {extractCity(business.address) && <span>{extractCity(business.address)}</span>}
                       {business.phone && (
@@ -369,54 +369,71 @@ export function LeadDetail({ business, open, onOpenChange }: LeadDetailProps) {
                             </a>
                           </div>
                         )}
-                        {business.google_maps_uri && (
-                          <div className="flex items-center gap-2 text-sm">
-                            <MapIcon className="size-4 shrink-0 text-muted-foreground" />
-                            <a
-                              href={business.google_maps_uri}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="min-w-0 hover:underline text-primary"
-                            >
-                              Open in Google Maps
-                            </a>
-                          </div>
-                        )}
-                        {business.rating != null && (
-                          <div className="flex items-center gap-2 text-sm">
-                            <StarIcon className="size-4 shrink-0 fill-amber-400 text-amber-400" />
-                            <span>
-                              {business.rating.toFixed(1)} stars
-                              {business.user_rating_count != null && (
-                                <span className="text-muted-foreground ml-1">
-                                  ({business.user_rating_count.toLocaleString()} reviews)
-                                </span>
-                              )}
-                            </span>
-                          </div>
-                        )}
                       </div>
                     </section>
 
-                    {/* GBP categories */}
-                    {Array.isArray(business.gbp_categories) && business.gbp_categories.length > 0 && (
-                      <section className="space-y-2">
-                        <h3 className="section-eyebrow">
-                          GBP Categories
-                        </h3>
-                        <div className="flex flex-wrap gap-1.5">
-                          {business.gbp_categories.map((cat, i) => (
-                            <span
-                              key={i}
-                              className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs text-secondary-foreground"
-                            >
-                              <TagIcon className="size-3" />
-                              {formatCategory(cat)}
-                            </span>
-                          ))}
+                    {/* Google Business Profile, read from the stored row. No
+                        search_query fallback: a discovery term is not a GBP
+                        category. Missing is stated outright, never blank. */}
+                    <section
+                      className="space-y-2"
+                      data-testid="gbp-block"
+                      aria-label="Google Business Profile"
+                    >
+                      <h3 className="section-eyebrow">
+                        Google Business Profile
+                      </h3>
+                      {hasGbp(facts) ? (
+                        <div className="space-y-2">
+                          {facts.primaryType && (
+                            <p className="text-sm font-medium">{facts.primaryType}</p>
+                          )}
+                          {facts.categories.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {facts.categories.map((cat, i) => (
+                                <span
+                                  key={`${cat}-${i}`}
+                                  className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs text-secondary-foreground"
+                                >
+                                  <TagIcon className="size-3" />
+                                  {formatGbpType(cat)}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {facts.rating != null && (
+                            <div className="flex items-center gap-2 text-sm">
+                              <StarIcon className="size-4 shrink-0 fill-amber-400 text-amber-400" />
+                              <span>
+                                {facts.rating.toFixed(1)} stars
+                                {facts.reviewCount != null && (
+                                  <span className="text-muted-foreground ml-1">
+                                    ({facts.reviewCount.toLocaleString()} reviews)
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                          )}
+                          {facts.mapsUri && (
+                            <div className="flex items-center gap-2 text-sm min-w-0">
+                              <MapIcon className="size-4 shrink-0 text-muted-foreground" />
+                              <a
+                                href={facts.mapsUri}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="min-w-0 wrap-anywhere hover:underline text-primary"
+                              >
+                                Open in Google Maps
+                              </a>
+                            </div>
+                          )}
                         </div>
-                      </section>
-                    )}
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          No Google Business Profile on file
+                        </p>
+                      )}
+                    </section>
 
                     {/* Audit: no row, an in-flight request stub, or a finished
                         audit. Only the finished audit prints a score, so a

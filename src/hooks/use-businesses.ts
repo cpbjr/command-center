@@ -46,6 +46,9 @@ export interface Business {
   phone: string
   website_url: string
   gbp_categories: string[]
+  // Stored GBP display name; the column is NOT NULL DEFAULT '', so an empty
+  // string is the common "not filled in" value.
+  gbp_primary_type?: string | null
   search_query: string
   discovered_at: string
   lifecycle_stage: LifecycleStage
