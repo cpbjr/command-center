@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, startTransition } from 'react'
 import { LeadFilters } from '@/components/leads/LeadFilters'
 import { LeadTable } from '@/components/leads/LeadTable'
 import { LeadCard } from '@/components/leads/LeadCard'
@@ -34,6 +34,15 @@ export default function LeadsPage() {
 
   const businesses = data?.data ?? []
   const total = data?.count ?? 0
+
+  // A page past the end is clamped in the data layer, so `count` can arrive
+  // for a lower page than the one in state. Snap the state back to the last
+  // real page so the pager and the rows agree. Scheduled as a transition so
+  // the correction does not force a second synchronous render pass.
+  useEffect(() => {
+    const lastPage = Math.max(Math.ceil(total / PAGE_SIZE) - 1, 0)
+    if (page > lastPage) startTransition(() => setPage(lastPage))
+  }, [page, total])
 
   useEffect(() => {
     if (!selectedBusiness) return

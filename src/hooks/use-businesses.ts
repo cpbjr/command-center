@@ -97,57 +97,119 @@ export interface BusinessesResult {
   count: number
 }
 
+// PostgREST answers 416 / PGRST103 when a Range request starts past the last
+// row while count=exact is requested. That is a paging condition, not a
+// failure the leads page should ever render.
+function isRangeNotSatisfiable(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const { code, status } = error as { code?: string; status?: number }
+  return code === 'PGRST103' || status === 416
+}
+
+// Offset of the last page that still has rows: 0 for an empty set, otherwise
+// the highest page-aligned offset below the total.
+function lastPageOffset(total: number, pageSize: number): number {
+  if (total <= 0) return 0
+  return Math.floor((total - 1) / pageSize) * pageSize
+}
+
 export function useBusinesses(options: UseBusinessesOptions) {
   const { page, pageSize, stageFilter, scoreRange, search, category, noWebsite, leadSource } = options
-  const from = page * pageSize
-  const to = from + pageSize - 1
+  const queryClient = useQueryClient()
+  const listKey = queryKeys.businesses.list(options)
 
   return useQuery<BusinessesResult>({
-    queryKey: queryKeys.businesses.list(options),
+    queryKey: listKey,
     queryFn: async () => {
-      let query = supabase
-        .from('wpa_businesses_with_score')
-        .select('*', { count: 'exact' })
-        .order('latest_score', { ascending: false, nullsFirst: false })
-        .range(from, to)
+      // One builder for both shapes: a page request carries the range and
+      // count=exact, a count-only request sets head and asks for no rows.
+      const buildListQuery = (range: { from: number; to: number } | null) => {
+        const source = supabase.from('wpa_businesses_with_score')
+        let query = (
+          range === null
+            ? source.select('*', { count: 'exact', head: true })
+            : source.select('*', { count: 'exact' })
+        ).order('latest_score', { ascending: false, nullsFirst: false })
 
-      if (stageFilter.length > 0) {
-        query = query.in('lifecycle_stage', stageFilter)
+        if (range) {
+          query = query.range(range.from, range.to)
+        }
+
+        if (stageFilter.length > 0) {
+          query = query.in('lifecycle_stage', stageFilter)
+        }
+
+        if (search.trim()) {
+          query = query.or(
+            `name.ilike.%${search.trim()}%,address.ilike.%${search.trim()}%`
+          )
+        }
+
+        if (category) {
+          query = query.eq('search_query', category)
+        }
+
+        if (noWebsite) {
+          query = query.or('website_url.is.null,website_url.eq.')
+        }
+
+        if (leadSource) {
+          query = query.eq('lead_source', leadSource)
+        }
+
+        const [minScore, maxScore] = scoreRange
+        if (minScore > 0) {
+          query = query.gte('latest_score', minScore)
+        }
+        if (maxScore < 5) {
+          query = query.lte('latest_score', maxScore)
+        }
+
+        return query
       }
 
-      if (search.trim()) {
-        query = query.or(
-          `name.ilike.%${search.trim()}%,address.ilike.%${search.trim()}%`
-        )
+      // Clamp before sending: the cache already holds the total for this exact
+      // query key from an earlier successful response. A stale total can still
+      // slip through, which the 416 fallback below covers.
+      const knownCount = queryClient.getQueryData<BusinessesResult>(listKey)?.count
+      let from = page * pageSize
+      if (typeof knownCount === 'number' && from >= knownCount) {
+        from = lastPageOffset(knownCount, pageSize)
       }
 
-      if (category) {
-        query = query.eq('search_query', category)
-      }
+      let response = await buildListQuery({ from, to: from + pageSize - 1 })
 
-      if (noWebsite) {
-        query = query.or('website_url.is.null,website_url.eq.')
-      }
+      if (response.error) {
+        if (!isRangeNotSatisfiable(response.error)) throw response.error
 
-      if (leadSource) {
-        query = query.eq('lead_source', leadSource)
-      }
+        // The clamp trusted a stale total, or there was no total yet. Learn the
+        // true one with a single count-only request, then refetch the last page.
+        const countResponse = await buildListQuery(null)
+        if (countResponse.error) throw countResponse.error
+        const trueTotal = countResponse.count ?? 0
+        if (trueTotal === 0) return { data: [], count: 0 }
 
-      const [minScore, maxScore] = scoreRange
-      if (minScore > 0) {
-        query = query.gte('latest_score', minScore)
-      }
-      if (maxScore < 5) {
-        query = query.lte('latest_score', maxScore)
-      }
+        const lastFrom = lastPageOffset(trueTotal, pageSize)
+        response = await buildListQuery({ from: lastFrom, to: lastFrom + pageSize - 1 })
 
-      const { data, error, count } = await query
+        if (response.error) {
+          // The database shrank again between the count and the refetch. That
+          // must not surface as an error either.
+          if (isRangeNotSatisfiable(response.error)) {
+            return { data: [], count: trueTotal }
+          }
+          throw response.error
+        }
 
-      if (error) throw error
+        return {
+          data: await attachSummaries((response.data as Business[]) ?? []),
+          count: response.count ?? trueTotal,
+        }
+      }
 
       return {
-        data: await attachSummaries((data as Business[]) ?? []),
-        count: count ?? 0,
+        data: await attachSummaries((response.data as Business[]) ?? []),
+        count: response.count ?? 0,
       }
     },
     placeholderData: (prev) => prev,
