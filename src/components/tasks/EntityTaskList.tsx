@@ -89,6 +89,7 @@ export function EntityTaskList({ businessId, businessName, contractId }: EntityT
         defaultContractId={contractId}
         defaultBusinessId={businessId || undefined}
         defaultBusinessName={businessName}
+        origin={businessId ? 'business' : 'standalone'}
       />
     </div>
   )

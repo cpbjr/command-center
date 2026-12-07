@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const taskHooks = vi.hoisted(() => ({
   useCreateTask: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
@@ -61,5 +61,32 @@ describe('TaskForm dialog', () => {
 
     expect(screen.getAllByText('To Do').length).toBeGreaterThan(0)
     expect(screen.getAllByText('WPA Own').length).toBeGreaterThan(0)
+  })
+
+  it('carries the business id when opened from a business', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({ id: 1 })
+    taskHooks.useCreateTask.mockReturnValue({ mutateAsync, isPending: false })
+
+    render(
+      <TaskForm
+        open
+        onOpenChange={vi.fn()}
+        task={null}
+        defaultBusinessId="biz-pine"
+        defaultBusinessName="Pine Valley"
+        origin="business"
+      />,
+    )
+
+    fireEvent.change(screen.getByPlaceholderText('Task title'), {
+      target: { value: 'Business card' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create Task' }))
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+    expect(mutateAsync.mock.calls[0][0]).toMatchObject({
+      business_id: 'biz-pine',
+      origin: 'business',
+    })
   })
 })

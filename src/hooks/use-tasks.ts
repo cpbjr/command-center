@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase'
 import type { Database } from '@/lib/database.types'
 import { queryKeys } from '@/lib/query-keys'
 import { PRIORITY_ORDER } from '@/lib/constants'
-import type { CompanyRow } from '@/lib/task-company'
+import { contractBusinessId, type CompanyRow } from '@/lib/task-company'
 
 type TaskRow = Database['wpa']['Tables']['wpa_tasks']['Row']
 
@@ -28,7 +28,7 @@ export type Task = Omit<
   wpa_businesses: CompanyRow | null
 }
 
-export type TaskInsert = {
+interface TaskInsertFields {
   title: string
   description?: string | null
   category: TaskCategory
@@ -47,7 +47,19 @@ export type TaskInsert = {
   completed_at?: string | null
 }
 
-export type TaskUpdate = Partial<TaskInsert> & { id: number }
+/**
+ * A new task row.
+ *
+ * A task created from a surface that carries a business must carry that
+ * business: the `business` variant requires a non-empty `business_id`. Every
+ * other caller passes a plain object and stays standalone, which keeps every
+ * unrelated screen compiling without a change.
+ */
+export type TaskInsert =
+  | (TaskInsertFields & { origin: 'business'; business_id: string })
+  | (TaskInsertFields & { origin?: 'standalone'; business_id?: string | null })
+
+export type TaskUpdate = Partial<TaskInsertFields> & { id: number }
 
 // One task by id, with the same joins as the list. The dashboard sheets open
 // this instead of loading the whole task list.
@@ -109,9 +121,25 @@ export function useCreateTask() {
 
   return useMutation({
     mutationFn: async (task: TaskInsert) => {
+      // A business-origin card is only satisfied by being handed a business.
+      // Deriving one here would let a caller forget and still pass, which is
+      // exactly the leak this guard exists to stop.
+      if (task.origin === 'business' && !task.business_id?.trim()) {
+        throw new Error('A task created from a business must carry its business_id')
+      }
+
+      // The origin is a hint to this mutation, not a column.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { origin: _origin, ...row } = task
+      const businessId = row.business_id?.trim()
+        ? row.business_id
+        : row.contract_id != null
+          ? await contractBusinessId(row.contract_id)
+          : null
+
       const { data, error } = await supabase
         .from('wpa_tasks')
-        .insert(task)
+        .insert({ ...row, business_id: businessId })
         .select('*, wpa_contracts(id, wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)), wpa_businesses(id, name, lifecycle_stage, gbp_primary_type)')
         .single()
 
@@ -256,6 +284,15 @@ export function useGenerateFromTemplates() {
       let count = 0
 
       for (const template of tasksToGenerate) {
+        // A template with no business but with a contract resolves through the
+        // contract, the same way a card made from a contract does. One with
+        // neither stays standalone. A project is never the source: a project
+        // only reaches a business through its contract.
+        const businessId = template.business_id
+          ?? (template.contract_id != null
+            ? await contractBusinessId(template.contract_id)
+            : null)
+
         const newTask: TaskInsert = {
           title: template.title,
           description: template.description,
@@ -263,7 +300,7 @@ export function useGenerateFromTemplates() {
           status: 'todo',
           priority: template.priority,
           contract_id: template.contract_id,
-          business_id: template.business_id,
+          business_id: businessId,
           project_id: template.project_id,
           due_date: template.due_date,
           tags: template.tags,

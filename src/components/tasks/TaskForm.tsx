@@ -35,6 +35,12 @@ interface TaskFormProps {
   defaultBusinessId?: string
   defaultBusinessName?: string
   defaultProjectId?: number
+  /**
+   * Where the card came from. A business surface must carry its business id, so
+   * a create marked 'business' is refused when the picker is blank. Omitted
+   * means standalone.
+   */
+  origin?: 'business' | 'standalone'
   /** Called with the saved row. Used by the task sheet to show the new state. */
   onSaved?: (task: Task) => void
 }
@@ -90,7 +96,7 @@ const DEFAULT_STATE: FormState = {
   assigned_to: 'human',
 }
 
-export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultBusinessId, defaultBusinessName, defaultProjectId, onSaved }: TaskFormProps) {
+export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultBusinessId, defaultBusinessName, defaultProjectId, origin = 'standalone', onSaved }: TaskFormProps) {
   const [form, setForm] = useState<FormState>(DEFAULT_STATE)
   const [companySearch, setCompanySearch] = useState('')
   const [debouncedCompanySearch, setDebouncedCompanySearch] = useState('')
@@ -216,7 +222,14 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
       const saved = await updateTask.mutateAsync({ id: task.id, ...payload })
       onSaved?.(saved)
     } else {
-      const created = await createTask.mutateAsync({ ...payload, project_id: defaultProjectId ?? null })
+      const fields = { ...payload, project_id: defaultProjectId ?? null }
+      // The business surface's picker value is always a string, blank included.
+      // The create mutation refuses a blank one instead of saving an orphan.
+      const created = await createTask.mutateAsync(
+        origin === 'business'
+          ? { ...fields, origin: 'business', business_id: form.business_id }
+          : { ...fields, origin: 'standalone' },
+      )
       onSaved?.(created)
     }
 
