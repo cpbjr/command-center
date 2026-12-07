@@ -8,6 +8,7 @@ on:
       - 'mcp_crm/**'
       - '.agent/**'
       - 'supabase/**'
+      - '.env.example'
       - 'tests/**'
   workflow_dispatch:
 

@@ -1,10 +1,11 @@
 # Supabase config for Command Center
-# Project ref: klyzdnocgrvassppripi
+# Project ref: cfwaefobqjouyglocuyh (dedicated WPA project since 2026-07-14;
+# the old shared project klyzdnocgrvassppripi is retired)
 
-project_id = "klyzdnocgrvassppripi"
+project_id = "cfwaefobqjouyglocuyh"
 
 [api]
 enabled = true
-schemas = ["public", "wpa", "graphql_public", "turfsheet", "crm", "taskboard"]
+schemas = ["public", "wpa", "graphql_public"]
 extra_search_path = ["public", "wpa", "extensions"]
 max_rows = 1000
