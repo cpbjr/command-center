@@ -96,6 +96,9 @@ const DEFAULT_STATE: FormState = {
   assigned_to: 'human',
 }
 
+const BUSINESS_REQUIRED_MESSAGE =
+  'This card belongs to a company. Pick one, or create a standalone card from the Tasks page.'
+
 export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultBusinessId, defaultBusinessName, defaultProjectId, origin = 'standalone', onSaved }: TaskFormProps) {
   const [form, setForm] = useState<FormState>(DEFAULT_STATE)
   const [companySearch, setCompanySearch] = useState('')
@@ -105,6 +108,18 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
   // stays correct even when the server-side search list no longer contains it.
   const [selectedCompanyName, setSelectedCompanyName] = useState<string | null>(null)
   const [comment, setComment] = useState('')
+  // The one visible failure message for the form. A blank company on a
+  // business-origin create and a rejected save both land here, under the
+  // company picker where the user is looking when they hit save.
+  const [error, setError] = useState<string | null>(null)
+  // A message belongs to one opening of the dialog, not the next one. Adjust
+  // the state during render when `open` flips, so closing and reopening never
+  // shows a stale failure.
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    setError(null)
+  }
   const companyRef = useRef<HTMLDivElement>(null)
   const companySearchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const createTask = useCreateTask()
@@ -122,6 +137,9 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
     : (defaultBusinessId ?? null)
 
   const isEditing = !!task
+  // A business-origin create must keep the company it was opened with, so its
+  // picker offers no "None" row. Standalone creates and the edit path keep it.
+  const isBusinessCreate = !isEditing && origin === 'business'
 
   function handleAddComment() {
     const body = comment.trim()
@@ -185,6 +203,14 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    setError(null)
+
+    // The picker is the one place the user can see the business surface's
+    // required field, so fail here rather than letting the create hook throw.
+    if (!isEditing && origin === 'business' && !form.business_id.trim()) {
+      setError(BUSINESS_REQUIRED_MESSAGE)
+      return
+    }
 
     // Transition window: Bob's live skill still polls the 'bobwork' tag, so
     // keep the tag in sync with assigned_to until the skill reads assigned_to.
@@ -218,19 +244,25 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
         : null,
     }
 
-    if (isEditing && task) {
-      const saved = await updateTask.mutateAsync({ id: task.id, ...payload })
-      onSaved?.(saved)
-    } else {
-      const fields = { ...payload, project_id: defaultProjectId ?? null }
-      // The business surface's picker value is always a string, blank included.
-      // The create mutation refuses a blank one instead of saving an orphan.
-      const created = await createTask.mutateAsync(
-        origin === 'business'
-          ? { ...fields, origin: 'business', business_id: form.business_id }
-          : { ...fields, origin: 'standalone' },
-      )
-      onSaved?.(created)
+    try {
+      if (isEditing && task) {
+        const saved = await updateTask.mutateAsync({ id: task.id, ...payload })
+        onSaved?.(saved)
+      } else {
+        const fields = { ...payload, project_id: defaultProjectId ?? null }
+        // The business surface's picker value is always a string, blank included.
+        // The create mutation refuses a blank one instead of saving an orphan.
+        const created = await createTask.mutateAsync(
+          origin === 'business'
+            ? { ...fields, origin: 'business', business_id: form.business_id }
+            : { ...fields, origin: 'standalone' },
+        )
+        onSaved?.(created)
+      }
+    } catch (err) {
+      // Keep the dialog and every typed value. The click has to leave a trace.
+      setError(`Could not save: ${messageFromError(err)}`)
+      return
     }
 
     onOpenChange(false)
@@ -409,14 +441,16 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
                       <p className="px-3 py-2 text-sm text-muted-foreground">Loading…</p>
                     ) : (
                         <>
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-2 px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
-                          onClick={() => { set('business_id', ''); setSelectedCompanyName(null); setCompanyOpen(false) }}
-                        >
-                          {!form.business_id && <CheckIcon className="size-3.5" />}
-                          <span className={!form.business_id ? 'ml-0' : 'ml-5'}>None</span>
-                        </button>
+                        {!isBusinessCreate && (
+                          <button
+                            type="button"
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
+                            onClick={() => { set('business_id', ''); setSelectedCompanyName(null); setCompanyOpen(false) }}
+                          >
+                            {!form.business_id && <CheckIcon className="size-3.5" />}
+                            <span className={!form.business_id ? 'ml-0' : 'ml-5'}>None</span>
+                          </button>
+                        )}
                         {businesses.map(b => (
                           <button
                             key={b.id}
@@ -445,6 +479,11 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
                 </div>
               )}
             </div>
+            {error && (
+              <p role="alert" className="text-xs text-destructive">
+                {error}
+              </p>
+            )}
           </div>
 
           <div className={form.status === 'done' ? 'grid grid-cols-2 gap-3' : ''}>
@@ -602,6 +641,14 @@ export function TaskForm({ open, onOpenChange, task, defaultContractId, defaultB
       </DialogContent>
     </Dialog>
   )
+}
+
+function messageFromError(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    const message = (error as { message: unknown }).message
+    if (typeof message === 'string' && message) return message
+  }
+  return error instanceof Error ? error.message : String(error)
 }
 
 function formatEventDate(dateStr: string): string {
