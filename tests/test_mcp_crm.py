@@ -1195,6 +1195,8 @@ def test_log_activity_and_create_task_resolve_the_business():
         long_title = nancy.call("create_task", {"business_id": "biz-pine", "title": "y" * 2001})
         assert "over 2000" in long_title["message"]
         assert all(row.get("title") != "y" * 2001 for row in book.tasks)
+        orphan = nancy.call("create_task", {"title": "No business"})
+        assert "contact_id or business_id is required" in orphan["message"]
     with McpSession(app(), raw["grok"]) as buddy:
         logged = buddy.call("log_activity", {
             "business_id": "biz-oak",
@@ -1205,6 +1207,8 @@ def test_log_activity_and_create_task_resolve_the_business():
         task = buddy.call("create_task", {"business_id": "biz-oak", "title": "Buddy task"})
         assert task["task"]["tags"] == ["grok"]
         assert task["task"]["assigned_to"] == "human"
+    with pytest.raises(ValueError, match="contact_id or business_id is required"):
+        CrmReader(book)._resolve_business(None, None)
 
 
 def test_update_contact_is_buddy_only_and_rejects_other_fields():

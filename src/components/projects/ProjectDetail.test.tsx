@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const projectHooks = vi.hoisted(() => ({
   useProject: vi.fn(),
@@ -15,11 +16,29 @@ vi.mock('@/hooks/use-projects', () => projectHooks)
 const taskHooks = vi.hoisted(() => ({
   useTasks: vi.fn(() => ({ data: [] })),
   useUpdateTask: vi.fn(() => ({ mutate: vi.fn() })),
-  useCreateTask: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useDeleteTask: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
 }))
 
-vi.mock('@/hooks/use-tasks', () => taskHooks)
+// Keep the real useCreateTask so a card created on this screen runs the same
+// business resolution the app runs. Only the list/update/delete hooks are
+// replaced, because the sheet reaches for them.
+vi.mock('@/hooks/use-tasks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/use-tasks')>()
+  return { ...actual, ...taskHooks }
+})
+
+// The contract lookup is the one read this test stubs: a project reaches its
+// business through the contract, not through the project row.
+const contractLookup = vi.hoisted(() => vi.fn(async () => 'biz-from-contract'))
+
+vi.mock('@/lib/task-company', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/task-company')>()
+  return { ...actual, contractBusinessId: contractLookup }
+})
+
+const db = vi.hoisted(() => ({ from: vi.fn() }))
+
+vi.mock('@/lib/supabase', () => ({ supabase: { from: db.from } }))
 
 const taskEventHooks = vi.hoisted(() => ({
   useTaskEvents: vi.fn(() => ({ data: [] })),
@@ -95,13 +114,25 @@ const linkedTask = {
 beforeEach(() => {
   projectHooks.useProject.mockReturnValue({ data: project, isLoading: false })
   projectHooks.useProjectTasks.mockReturnValue({ data: [linkedTask] })
+  db.from.mockReset()
 })
 
 afterEach(cleanup)
 
+function renderProject(projectId = 7) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={client}>
+      <ProjectDetail projectId={projectId} onBack={vi.fn()} onEditProject={vi.fn()} />
+    </QueryClientProvider>,
+  )
+}
+
 describe('ProjectDetail header', () => {
   it('shows the project code next to the name', () => {
-    render(<ProjectDetail projectId={7} onBack={vi.fn()} onEditProject={vi.fn()} />)
+    renderProject()
 
     const heading = screen.getByRole('heading', { level: 2, name: /P7/ })
     expect(within(heading).getByText('P7')).toBeTruthy()
@@ -114,7 +145,7 @@ describe('ProjectDetail header', () => {
       isLoading: false,
     })
 
-    render(<ProjectDetail projectId={13} onBack={vi.fn()} onEditProject={vi.fn()} />)
+    renderProject(13)
 
     const heading = screen.getByRole('heading', { level: 2, name: /P13/ })
     expect(within(heading).getByText('P13')).toBeTruthy()
@@ -124,7 +155,7 @@ describe('ProjectDetail header', () => {
 
 describe('ProjectDetail task row', () => {
   it('opens the read sheet when a task row is clicked', () => {
-    render(<ProjectDetail projectId={7} onBack={vi.fn()} onEditProject={vi.fn()} />)
+    renderProject()
 
     fireEvent.click(screen.getByRole('button', { name: /Task inside project/ }))
 
@@ -135,7 +166,7 @@ describe('ProjectDetail task row', () => {
   })
 
   it('closes the sheet and opens the form when Edit is clicked', () => {
-    render(<ProjectDetail projectId={7} onBack={vi.fn()} onEditProject={vi.fn()} />)
+    renderProject()
 
     fireEvent.click(screen.getByRole('button', { name: /Task inside project/ }))
     const sheet = screen.getByRole('dialog')
@@ -143,5 +174,46 @@ describe('ProjectDetail task row', () => {
 
     expect(screen.getByText('Edit Task')).toBeTruthy()
     expect(screen.queryByRole('dialog', { name: 'Task inside project' })).toBeNull()
+  })
+})
+
+describe('ProjectDetail new task', () => {
+  it("writes the contract's business on a card created here", async () => {
+    projectHooks.useProject.mockReturnValue({
+      data: { ...project, contract_id: 7 },
+      isLoading: false,
+    })
+
+    const inserted: Record<string, unknown>[] = []
+    db.from.mockImplementation((table: string) => {
+      if (table !== 'wpa_tasks') throw new Error(`unexpected table: ${table}`)
+      return {
+        insert: (row: Record<string, unknown>) => {
+          inserted.push(row)
+          return {
+            select: () => ({
+              single: async () => ({ data: { id: 1, ...row }, error: null }),
+            }),
+          }
+        },
+      }
+    })
+
+    renderProject()
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Task/ }))
+    fireEvent.change(screen.getByPlaceholderText('Task title'), {
+      target: { value: 'Project card' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create Task' }))
+
+    await waitFor(() => expect(inserted).toHaveLength(1))
+    expect(contractLookup).toHaveBeenCalledWith(7)
+    expect(inserted[0]).toMatchObject({
+      business_id: 'biz-from-contract',
+      contract_id: 7,
+      project_id: 7,
+    })
+    expect(inserted[0]).not.toHaveProperty('origin')
   })
 })

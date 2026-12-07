@@ -1,4 +1,5 @@
 import type { LifecycleStage } from './lifecycle'
+import { supabase } from './supabase'
 
 // A company as the task select joins it. Column names match the live
 // wpa_businesses columns so a fixture and a real row have the same shape.
@@ -77,6 +78,22 @@ export function companyPatch(
     return { business_id: null, contract_id: null }
   }
   return { business_id: pickedBusinessId, contract_id: null }
+}
+
+/**
+ * The business a contract belongs to, or null when the contract has none.
+ * The create path's only extra read: a card made from a contract (or a project
+ * that carries one) resolves its business through here.
+ */
+export async function contractBusinessId(contractId: number): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('wpa_contracts')
+    .select('business_id')
+    .eq('id', contractId)
+    .maybeSingle()
+
+  if (error) throw error
+  return data?.business_id ?? null
 }
 
 export interface ActivityLike {
