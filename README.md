@@ -4,6 +4,8 @@ The internal operations dashboard and CRM for **White Pine Agency**, a marketing
 
 One React application runs the pipeline, clients, projects, tasks, and cost tracking. One MCP server exposes the same data to the agency's AI agents, so a lead captured on a phone call reaches the CRM without anyone retyping it.
 
+Two agents work against that server in production: **Grok Bot**, which reads the pipeline and drives the dashboard, and **Nancy**, the voice agent that answers inbound calls and files the lead while the caller is still on the line.
+
 - **App:** https://dashboard.whitepineagency.com (login required)
 - **MCP endpoint:** https://whitepine-tech.com/crm/mcp (bearer token required)
 
